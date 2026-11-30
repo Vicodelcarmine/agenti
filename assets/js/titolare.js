@@ -1347,6 +1347,11 @@
         (d.sera.slice(0, 4) === d.oggi.slice(0, 4) ? "" : " " + d.sera.slice(0, 4));
       $("#pr-data").value = d.sera;
       // le frecce saltano alla sera più vicina con prenotazioni: quelle vuote si saltano
+      // ... e contano anche le sere (da oggi a 14 giorni) che hanno solo prenotazioni TheFork
+      ((tf && tf.prossimi) || []).forEach(function (g) {
+        if (g.sera > d.sera && (!d.dopo || g.sera < d.dopo)) d.dopo = g.sera;
+        if (g.sera < d.sera && (!d.prima || g.sera > d.prima)) d.prima = g.sera;
+      });
       $("#pr-prima").disabled = !d.prima;
       $("#pr-dopo").disabled = !d.dopo;
       $("#pr-oggi").hidden = d.sera === d.oggi;
