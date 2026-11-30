@@ -1386,11 +1386,13 @@
      si segnano qui, strisciando la riga a destra o a sinistra, sempre con una conferma. */
   function rigaThefork(x, sera) {
     const cl = x.sconto >= 50 ? "c50" : x.sconto > 0 ? "c30" : "c0";
-    return '<li data-tf="' + C.esc(x.id) + '" class="riga-tf' + (x.annullata ? " spenta" : "") + '" style="cursor:pointer">' +
+    const fatta = !x.annullata && (x.arrivo === "arrivati" || x.arrivo === "noshow");
+    return '<li data-tf="' + C.esc(x.id) + '" class="riga-tf' + (x.annullata ? " spenta" : "") + (fatta ? " pren-fatta" : "") + '" style="cursor:pointer">' +
       '<span class="persone-tondo">' + x.persone + "</span>" +
-      '<div class="cresce"><b>' + C.esc(x.nome || "Senza nome") + "</b>" +
-      '<div class="dim">🍴 TheFork' + (x.doppia ? " · ha prenotato anche dal sito: conta una volta" : "") +
-        (x.annullata || x.turnoScelto || x.sconto >= 50 ? "" : " · orario da controllare") + "</div></div>" +
+      '<div class="cresce"><b>' + C.esc(x.nome || "Senza nome") + "</b>" + (x.vip ? ' <span class="pill vip">⭐ VIP</span>' : "") +
+      '<div class="dim">🍴 TheFork' + (x.arrivo === "arrivati" ? " · ✅ arrivati" : x.arrivo === "noshow" ? " · non venuti" : "") +
+        (x.doppia ? " · ha prenotato anche dal sito: conta una volta" : "") +
+        (x.annullata || fatta || x.turnoScelto || x.sconto >= 50 ? "" : " · orario da controllare") + "</div></div>" +
       (x.annullata ? '<span class="pill no">annullata</span>'
         : '<span class="sconto-tf ' + cl + '">' + (x.sconto > 0 ? "−" + x.sconto + "%" : "pieno") + "</span>") +
       // apre la serata su TheFork Manager con questa prenotazione in evidenza (stesso link dell'email)
@@ -1417,14 +1419,38 @@
         " · " + (x.annullata ? "annullata" : x.turno + "° turno") + "</p>" +
       '<div class="azioni-pren">' +
       (x.annullata ? '<button class="btn oro pieno" id="tf-ripristina">↩︎ Non è annullata: rimettila</button>'
-        : turni.map(function (k) { return '<button class="btn oro pieno" data-tf-turno="' + k + '">Sposta al ' + k + "° turno</button>"; }).join("") +
+        : (x.arrivo ? '<button class="btn vuoto pieno" data-tf-arrivo="">↩︎ Togli «' + (x.arrivo === "arrivati" ? "arrivati" : "non venuti") + "»</button>"
+            : '<button class="btn oro pieno" data-tf-arrivo="arrivati">✅ Arrivati</button>' +
+              '<button class="btn vuoto pieno" data-tf-arrivo="noshow">🚫 Non venuti</button>') +
+          turni.map(function (k) { return '<button class="btn vuoto pieno" data-tf-turno="' + k + '">Sposta al ' + k + "° turno</button>"; }).join("") +
           '<button class="btn vuoto pieno" id="tf-annulla">✖︎ Segna annullata</button>') +
+      (x.telefono ? '<button class="btn vuoto pieno" id="tf-vip">' + (x.vip ? "Togli il segno VIP" : "⭐ Segna come cliente VIP") + "</button>" : "") +
       '<a class="btn vuoto pieno" target="_blank" rel="noopener" href="https://manager.thefork.com/booking/' +
         encodeURIComponent(prTf.sera) + "?reservationId=" + encodeURIComponent(x.id) + '">🍴 Apri su TheFork</a>' +
       "</div>" +
       '<p class="dim">L\'orario vero si vede su TheFork. Qui cambia solo il conto dei coperti: su TheFork non cambia niente.</p>');
     $$("[data-tf-turno]", $("#foglio-corpo")).forEach(function (b) {
       b.addEventListener("click", function () { tfSalva(id, Number(b.dataset.tfTurno), null, "Spostata al " + b.dataset.tfTurno + "° turno"); });
+    });
+    $$("[data-tf-arrivo]", $("#foglio-corpo")).forEach(function (b) {
+      b.addEventListener("click", async function () {
+        const st = b.dataset.tfArrivo;
+        try {
+          await conPin(function (p) { return S.tfArrivo(p, id, st); });
+          chiudiFoglio();
+          C.toast(st === "arrivati" ? "Segnati arrivati" : st === "noshow" ? "Segnati non venuti: i coperti si liberano" : "Segno tolto");
+          caricaSeraPren();
+        } catch (e) { errore(e); }
+      });
+    });
+    const vip = $("#tf-vip");
+    if (vip) vip.addEventListener("click", async function () {
+      try {
+        await conPin(function (p) { return S.vipSegna(p, x.telefono, !x.vip); });
+        chiudiFoglio();
+        C.toast(x.vip ? "Segno VIP tolto" : "⭐ Cliente VIP: lo vedrai su tutte le sue prenotazioni");
+        caricaSeraPren();
+      } catch (e) { errore(e); }
     });
     const an = $("#tf-annulla"), ri = $("#tf-ripristina");
     if (an) an.addEventListener("click", function () { confermaThefork(id); });
@@ -1465,6 +1491,7 @@
           (arrivo ? ' data-arrivo="' + arrivo + '" data-sera="' + C.esc(x.sera) + '"' : "") + ' style="cursor:pointer">' +
           '<span class="persone-tondo">' + x.persone + "</span>" +
           '<div class="cresce"><b><span class="ora-arrivo">' + C.esc(x.turno) + "</span> " + C.esc(x.nome) + "</b>" +
+          (x.telefono && prTf && prTf.vip && prTf.vip.indexOf(x.telefono) >= 0 ? ' <span class="pill vip">⭐ VIP</span>' : "") +
           '<div class="dim">' + (FONTI[x.fonte] || C.esc(x.fonte)) + (x.socio ? " · 💳 socio" : "") +
           (x.telefono || x.stato === "annullata" ? "" : ' · <span class="manca-tel-riga">📞 manca il numero</span>') +
           (x.benvenuto ? " · 🥂 prosecco per " + x.benvenuto + (x.waAttivato ? " attivato" : x.whatsapp ? " (attende il CIAO)" : "") : "") +

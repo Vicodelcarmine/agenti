@@ -429,3 +429,4 @@ input[type=date] {
 .tf-apri:active { transform: scale(.94); }
 .lista li.riga-tf { gap: 8px; touch-action: pan-y; }
 .lista li.riga-tf b { overflow-wrap: anywhere; }
+.pill.vip { background: linear-gradient(135deg, #f6d365, #e6b24a); color: #1a1210; font-weight: 800; white-space: nowrap; }

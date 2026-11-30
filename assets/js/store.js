@@ -1136,12 +1136,19 @@ const Store = (function () {
         const id = "demo-" + s + "-" + i, m = tfDemo[id] || {};
         return { id: id, nome: n, telefono: "+3933300000" + (10 + i), persone: 2 + (i % 3), sconto: [50, 30, 50, 0, 30][i],
           ricevuta: new Date(Date.now() - (i + 1) * 36e5).toISOString(), turno: m.turno || 1, turnoScelto: !!m.turno,
-          annullata: !!m.annullata, doppia: false };
+          annullata: !!m.annullata, arrivo: m.arrivo || null, vip: !!vipDemo["+3933300000" + (10 + i)], doppia: false };
       }).sort(function (a, b) { return a.annullata - b.annullata; });
       const prossimi = [];
       for (let j = 0; j < 14; j++) { const g = piu(oggi, j), n = quante(g); prossimi.push({ sera: g, prenotazioni: n, persone: n * 3 }); }
-      return { sera: s, turni: 2, ultimaEmail: new Date(Date.now() - 36e5).toISOString(), lista: lista, prossimi: prossimi };
+      return { sera: s, turni: 2, vip: Object.keys(vipDemo).filter(function (k) { return vipDemo[k]; }), ultimaEmail: new Date(Date.now() - 36e5).toISOString(), lista: lista, prossimi: prossimi };
     });
+  }
+  const vipDemo = {};  // i numeri segnati VIP nella demo
+  function tfArrivo(pin, id, stato) {
+    return rete(function () { controllaPin(leggi(), pin); (tfDemo[id] = tfDemo[id] || {}).arrivo = stato || null; return { ok: true }; });
+  }
+  function vipSegna(pin, telefono, vip) {
+    return rete(function () { controllaPin(leggi(), pin); vipDemo[telefono] = !!vip; return { ok: true, vip: !!vip }; });
   }
   function tfSegna(pin, id, turno, annullata) {
     return rete(function () {
@@ -1472,7 +1479,7 @@ const Store = (function () {
     clubOfferte, clubSalvaOfferte, clubMessaggi, clubGiroOra, clubProvaAvviso,
     clubStatoInvii: function () { return Promise.resolve({ email: false }); },
     clubInvia: function () { return Promise.resolve({ inviati: 0 }); },
-    prenGiorno, tfGiorno, tfSegna, prenAggiungi, prenNomeDaTelefono, prenModifica, prenImpostazioni, prenSalvaImpostazioni, prenNovita, prenVisto,
+    prenGiorno, tfGiorno, tfSegna, tfArrivo, vipSegna, prenAggiungi, prenNomeDaTelefono, prenModifica, prenImpostazioni, prenSalvaImpostazioni, prenNovita, prenVisto,
     prenSalvaPush: function () { return Promise.reject(errore("demo", "Nella demo le notifiche non partono")); },
     prenProvaAvviso: function () { return Promise.reject(errore("demo", "Nella demo le notifiche non partono")); },
     aspImpostazioni, aspSalvaImpostazioni, aspStorico, waImpostazioni, waSalva, waMessaggi, waRispondi,
@@ -1622,6 +1629,9 @@ const Store = (function () {
     tfSegna: function (pin, id, turno, annullata) {
       return rpc("tf_segna", { p_pin: pin, p_id: id, p_turno: turno == null ? null : turno, p_annullata: annullata == null ? null : annullata });
     },
+    // arrivati / non venuti / niente, e il VIP di un numero (supabase/43-thefork-arrivi-vip.sql)
+    tfArrivo: function (pin, id, stato) { return rpc("tf_arrivo", { p_pin: pin, p_id: id, p_stato: stato || "" }); },
+    vipSegna: function (pin, telefono, vip) { return rpc("vip_segna", { p_pin: pin, p_telefono: telefono, p_vip: !!vip }); },
     prenAggiungi: function (pin, dati) { return rpc("pren_aggiungi", { p_pin: pin, p_dati: dati }); },
     // il nome di un cliente già visto dal suo numero: la ricerca della dashboard da computer (21-dashboard-statistiche.sql)
     prenNomeDaTelefono: function (pin, telefono) {
