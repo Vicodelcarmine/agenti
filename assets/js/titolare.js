@@ -1071,6 +1071,7 @@
   };
   let prSera = null;    // la sera che si sta guardando; null = oggi
   let prDati = null;    // l'ultima sera caricata
+  let prTf = null;      // le prenotazioni TheFork dell'ultima sera caricata
   let prImp = null;     // impostazioni delle prenotazioni
   let prChiuse = [];    // sere chiuse in più, mentre si modificano
 
@@ -1351,10 +1352,12 @@
       $("#pr-oggi").hidden = d.sera === d.oggi;
       $("#pr-chiuso").hidden = !d.chiuso;
       // dal 2° turno in poi, un turno senza prenotazioni non si mostra; il 1° resta sempre, con i suoi coperti
-      const turni = d.turni.filter(function (t, i) { return i === 0 || t.lista.length > 0; });
-      $("#pr-turni").innerHTML = turni.length ? turni.map(function (t) { return disegnaTurno(t, d.coperti); }).join("")
+      // le prenotazioni TheFork stanno dentro il loro turno, dopo le nostre
+      prTf = tf;
+      const tfDel = function (t) { return tf && t.numero ? tf.lista.filter(function (x) { return x.turno === t.numero; }) : []; };
+      const turni = d.turni.filter(function (t, i) { return i === 0 || t.lista.length > 0 || tfDel(t).length > 0; });
+      $("#pr-turni").innerHTML = turni.length ? turni.map(function (t) { return disegnaTurno(t, d.coperti, tfDel(t), d.sera); }).join("")
         : '<div class="card"><p class="vuoto">Nessun turno impostato.</p></div>';
-      if (tf && tf.lista.length) $("#pr-turni").insertAdjacentHTML("beforeend", disegnaThefork(tf));
       segnaArrivi();
       // dei prossimi 14 giorni si vedono solo quelli con almeno una prenotazione (nostra o di TheFork)
       const tfSere = {};
@@ -1372,28 +1375,72 @@
     } catch (e) { errore(e); }
   }
 
-  // le prenotazioni TheFork della sera: si leggono e basta (arrivi e annullamenti restano su TheFork Manager).
-  // Dall'email non si sa l'orario, e chi ha annullato dopo resta in elenco.
-  function disegnaThefork(tf) {
-    const tot = tf.lista.reduce(function (t, x) { return t + (Number(x.persone) || 0); }, 0);
-    return '<div class="card turno">' +
-      '<div class="riga"><h3 class="cresce" style="margin:0">🍴 TheFork</h3>' +
-      '<span class="pill">' + tf.lista.length + (tf.lista.length === 1 ? " tavolo" : " tavoli") + " · " + persone(tot) + "</span></div>" +
-      '<ul class="lista">' + tf.lista.map(function (x) {
-        const cl = x.sconto >= 50 ? "c50" : x.sconto > 0 ? "c30" : "c0";
-        return '<li><span class="persone-tondo">' + x.persone + "</span>" +
-          '<div class="cresce"><b>' + C.esc(x.nome || "Senza nome") + "</b></div>" +
-          '<span class="sconto-tf ' + cl + '">' + (x.sconto > 0 ? "−" + x.sconto + "%" : "pieno") +
-            "<small>" + (x.sconto > 0 ? "sconto" : "senza sconto") + "</small></span>" +
-          // apre la serata su TheFork Manager con questa prenotazione in evidenza (stesso link dell'email)
-          '<a class="tf-apri" target="_blank" rel="noopener" aria-label="Apri la prenotazione su TheFork" title="Apri su TheFork"' +
-            ' href="https://manager.thefork.com/booking/' + encodeURIComponent(tf.sera) + "?reservationId=" + encodeURIComponent(x.id) + '">🍴</a></li>';
-      }).join("") + "</ul>" +
-      '<p class="dim" style="margin-top:8px">Dalle email di TheFork: orario, modifiche e annullamenti si vedono su TheFork Manager.</p></div>';
+  /* --- TheFork dentro i turni ---
+     Arrivano dalle email di TheFork e contano nei coperti del turno come le altre. L'email non dice l'orario:
+     stanno nel 1° turno finché non si spostano (un tocco sulla riga). TheFork non avvisa degli annullamenti:
+     si segnano qui, strisciando la riga a destra o a sinistra, sempre con una conferma. */
+  function rigaThefork(x, sera) {
+    const cl = x.sconto >= 50 ? "c50" : x.sconto > 0 ? "c30" : "c0";
+    return '<li data-tf="' + C.esc(x.id) + '" class="riga-tf' + (x.annullata ? " spenta" : "") + '" style="cursor:pointer">' +
+      '<span class="persone-tondo">' + x.persone + "</span>" +
+      '<div class="cresce"><b>' + C.esc(x.nome || "Senza nome") + "</b>" +
+      '<div class="dim">🍴 TheFork' + (x.doppia ? " · ha prenotato anche dal sito: conta una volta" : "") +
+        (x.annullata || x.turnoScelto || x.sconto >= 50 ? "" : " · orario da controllare") + "</div></div>" +
+      (x.annullata ? '<span class="pill no">annullata</span>'
+        : '<span class="sconto-tf ' + cl + '">' + (x.sconto > 0 ? "−" + x.sconto + "%" : "pieno") + "</span>") +
+      // apre la serata su TheFork Manager con questa prenotazione in evidenza (stesso link dell'email)
+      '<a class="tf-apri" target="_blank" rel="noopener" aria-label="Apri la prenotazione su TheFork" title="Apri su TheFork"' +
+        ' href="https://manager.thefork.com/booking/' + encodeURIComponent(sera) + "?reservationId=" + encodeURIComponent(x.id) + '">🍴</a></li>';
+  }
+  function tfTrova(id) { return prTf ? prTf.lista.find(function (x) { return x.id === id; }) : null; }
+  async function tfSalva(id, turno, annullata, fatto) {
+    try {
+      await conPin(function (p) { return S.tfSegna(p, id, turno, annullata); });
+      chiudiFoglio();
+      C.toast(fatto);
+      caricaSeraPren();
+    } catch (e) { errore(e); }
+  }
+  // un tocco sulla riga: spostarla di turno, annullarla o ripristinarla
+  function apriThefork(id) {
+    const x = tfTrova(id);
+    if (!x) return;
+    const turni = [];
+    for (let k = 1; k <= (prTf.turni || 1); k++) if (k !== x.turno) turni.push(k);
+    apriFoglio("<h2>🍴 " + C.esc(x.nome || "Senza nome") + "</h2>" +
+      '<p class="small">' + persone(x.persone) + " · " + (x.sconto > 0 ? "sconto " + x.sconto + "%" : "senza sconto") +
+        " · " + (x.annullata ? "annullata" : x.turno + "° turno") + "</p>" +
+      '<div class="azioni-pren">' +
+      (x.annullata ? '<button class="btn oro pieno" id="tf-ripristina">↩︎ Non è annullata: rimettila</button>'
+        : turni.map(function (k) { return '<button class="btn oro pieno" data-tf-turno="' + k + '">Sposta al ' + k + "° turno</button>"; }).join("") +
+          '<button class="btn vuoto pieno" id="tf-annulla">✖︎ Segna annullata</button>') +
+      '<a class="btn vuoto pieno" target="_blank" rel="noopener" href="https://manager.thefork.com/booking/' +
+        encodeURIComponent(prTf.sera) + "?reservationId=" + encodeURIComponent(x.id) + '">🍴 Apri su TheFork</a>' +
+      "</div>" +
+      '<p class="dim">L\'orario vero si vede su TheFork. Qui cambia solo il conto dei coperti: su TheFork non cambia niente.</p>');
+    $$("[data-tf-turno]", $("#foglio-corpo")).forEach(function (b) {
+      b.addEventListener("click", function () { tfSalva(id, Number(b.dataset.tfTurno), null, "Spostata al " + b.dataset.tfTurno + "° turno"); });
+    });
+    const an = $("#tf-annulla"), ri = $("#tf-ripristina");
+    if (an) an.addEventListener("click", function () { confermaThefork(id); });
+    if (ri) ri.addEventListener("click", function () { tfSalva(id, null, false, "Rimessa in elenco"); });
+  }
+  // la conferma prima di annullare (o di rimettere): ci si arriva anche strisciando la riga
+  function confermaThefork(id) {
+    const x = tfTrova(id);
+    if (!x) return;
+    apriFoglio("<h2>" + (x.annullata ? "Rimettere questa prenotazione?" : "Segnare annullata?") + "</h2>" +
+      '<p class="small"><b>' + C.esc(x.nome || "Senza nome") + "</b> · " + persone(x.persone) + " · 🍴 TheFork</p>" +
+      '<p class="dim">' + (x.annullata ? "Torna a contare nei coperti del turno." : "I suoi coperti si liberano. Su TheFork non cambia niente.") + "</p>" +
+      '<div class="azioni-pren"><button class="btn ' + (x.annullata ? "oro" : "rosso") + ' pieno" id="tf-si">' + (x.annullata ? "Sì, rimettila" : "Sì, è annullata") + "</button>" +
+      '<button class="btn vuoto pieno" id="tf-no">No, lascia com\'è</button></div>');
+    $("#tf-si").addEventListener("click", function () { tfSalva(id, null, !x.annullata, x.annullata ? "Rimessa in elenco" : "Segnata annullata"); });
+    $("#tf-no").addEventListener("click", chiudiFoglio);
   }
 
   // un turno = una fascia di orari di arrivo con i suoi coperti; dentro, ogni tavolo con la sua ora
-  function disegnaTurno(t, coperti) {
+  function disegnaTurno(t, coperti, tfRighe, sera) {
+    tfRighe = tfRighe || [];
     const pieno = Math.min(100, Math.round(100 * t.prenotati / Math.max(1, coperti)));
     return '<div class="card turno">' +
       '<div class="riga"><h3 class="cresce" style="margin:0">' +
@@ -1424,7 +1471,8 @@
           (nov.nuova ? '<span class="pill nuova">NUOVA</span>' : "") +
           (nov.messaggi ? '<span class="pill nuova">💬 ' + nov.messaggi + "</span>" : "") +
           (x.stato === "confermata" ? "" : '<span class="pill ' + st[0] + '">' + st[1] + "</span>") + "</li>";
-      }).join("") : '<li class="vuoto">Nessuna prenotazione.</li>') + "</ul></div>";
+      }).join("") : tfRighe.length ? "" : '<li class="vuoto">Nessuna prenotazione.</li>') +
+      tfRighe.map(function (x) { return rigaThefork(x, sera); }).join("") + "</ul></div>";
   }
 
   /* --- arrivi: a colpo d'occhio chi è ancora da segnare ---
@@ -1448,7 +1496,22 @@
   setInterval(function () { if (!document.hidden) segnaArrivi(); }, 20000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) segnaArrivi(); });
 
+  // strisciare una riga TheFork a destra o a sinistra = chiedere se annullarla (o rimetterla)
+  let tfTocco = null, tfStrisciata = 0;
+  $("#pr-turni").addEventListener("touchstart", function (e) {
+    const li = e.target.closest("[data-tf]");
+    tfTocco = li && e.touches.length === 1 ? { id: li.dataset.tf, x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  $("#pr-turni").addEventListener("touchend", function (e) {
+    if (!tfTocco) return;
+    const t = e.changedTouches[0], dx = t.clientX - tfTocco.x, dy = t.clientY - tfTocco.y, id = tfTocco.id;
+    tfTocco = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) { tfStrisciata = Date.now(); confermaThefork(id); }
+  }, { passive: true });
   $("#pr-turni").addEventListener("click", function (e) {
+    if (e.target.closest(".tf-apri")) return;                 // il tasto TheFork apre il suo link
+    const tf = e.target.closest("[data-tf]");
+    if (tf) { if (Date.now() - tfStrisciata > 600) apriThefork(tf.dataset.tf); return; }
     const li = e.target.closest("[data-pren]");
     if (li) apriPrenotazione(li.dataset.pren);
   });

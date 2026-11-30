@@ -414,17 +414,18 @@ input[type=date] {
   .lista li.pren-ritardo { animation: none; box-shadow: inset 0 0 0 3px #ff2d55; }
 }
 
-/* TheFork nell'elenco delle sere: lo sconto si deve vedere da lontano, 50% e 30% con colori diversi */
+/* TheFork nei turni: lo sconto si vede subito (50% rosso, 30% arancione) ma lascia spazio al nome */
 .sconto-tf {
-  flex: 0 0 auto; min-width: 70px; text-align: center; padding: 8px 10px; border-radius: 14px;
-  font-weight: 800; font-size: 1.35rem; line-height: 1; font-variant-numeric: tabular-nums;
+  flex: 0 0 auto; min-width: 52px; text-align: center; padding: 6px 8px; border-radius: 10px;
+  font-weight: 800; font-size: 1rem; line-height: 1; font-variant-numeric: tabular-nums;
 }
-.sconto-tf small { display: block; margin-top: 4px; font-size: .58rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.sconto-tf.c50 { background: #d7263d; color: #fff; box-shadow: 0 0 0 3px rgba(215,38,61,.28); }
-.sconto-tf.c30 { background: #f29f3d; color: #1a1210; box-shadow: 0 0 0 3px rgba(242,159,61,.25); }
-.sconto-tf.c0  { background: rgba(134,182,74,.2); color: #b5dc84; font-size: 1rem; }
+.sconto-tf.c50 { background: #d7263d; color: #fff; }
+.sconto-tf.c30 { background: #f29f3d; color: #1a1210; }
+.sconto-tf.c0  { background: rgba(134,182,74,.2); color: #b5dc84; font-size: .85rem; }
 .tf-apri {
-  flex: 0 0 auto; width: 46px; height: 46px; margin-left: 8px; border-radius: 50%; display: grid; place-items: center;
-  background: #00665c; color: #fff; font-size: 1.3rem; text-decoration: none; box-shadow: 0 0 0 2px rgba(255,255,255,.14);
+  flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  background: #00665c; color: #fff; font-size: 1.05rem; text-decoration: none; box-shadow: 0 0 0 2px rgba(255,255,255,.14);
 }
 .tf-apri:active { transform: scale(.94); }
+.lista li.riga-tf { gap: 8px; touch-action: pan-y; }
+.lista li.riga-tf b { overflow-wrap: anywhere; }
