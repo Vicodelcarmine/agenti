@@ -1380,11 +1380,14 @@
       '<div class="riga"><h3 class="cresce" style="margin:0">🍴 TheFork</h3>' +
       '<span class="pill">' + tf.lista.length + (tf.lista.length === 1 ? " tavolo" : " tavoli") + " · " + persone(tot) + "</span></div>" +
       '<ul class="lista">' + tf.lista.map(function (x) {
+        const cl = x.sconto >= 50 ? "c50" : x.sconto > 0 ? "c30" : "c0";
         return '<li><span class="persone-tondo">' + x.persone + "</span>" +
-          '<div class="cresce"><b>' + C.esc(x.nome || "Senza nome") + "</b>" +
-          '<div class="dim">🍴 TheFork · ' + (x.sconto >= 50 ? "sconto 50%" : x.sconto > 0 ? "sconto " + x.sconto + "%" : "senza sconto") + "</div></div>" +
-          (x.sconto >= 50 ? '<span class="pill no">50%</span>' : x.sconto > 0 ? '<span class="pill oro">' + x.sconto + "%</span>" : '<span class="pill ok">pieno</span>') +
-          (x.telefono ? '<a class="btn vuoto piccolo" style="margin-left:6px" href="tel:' + C.esc(x.telefono) + '">📞</a>' : "") + "</li>";
+          '<div class="cresce"><b>' + C.esc(x.nome || "Senza nome") + "</b></div>" +
+          '<span class="sconto-tf ' + cl + '">' + (x.sconto > 0 ? "−" + x.sconto + "%" : "pieno") +
+            "<small>" + (x.sconto > 0 ? "sconto" : "senza sconto") + "</small></span>" +
+          // apre la serata su TheFork Manager con questa prenotazione in evidenza (stesso link dell'email)
+          '<a class="tf-apri" target="_blank" rel="noopener" aria-label="Apri la prenotazione su TheFork" title="Apri su TheFork"' +
+            ' href="https://manager.thefork.com/booking/' + encodeURIComponent(tf.sera) + "?reservationId=" + encodeURIComponent(x.id) + '">🍴</a></li>';
       }).join("") + "</ul>" +
       '<p class="dim" style="margin-top:8px">Dalle email di TheFork: orario, modifiche e annullamenti si vedono su TheFork Manager.</p></div>';
   }
