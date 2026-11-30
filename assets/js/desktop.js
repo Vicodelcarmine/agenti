@@ -298,9 +298,18 @@
         D.campagne(PIN).catch(function () { return []; }),
         D.riepilogo(PIN, b[0][0], b[0][1]).catch(niente),
         b[1] ? D.riepilogo(PIN, b[1][0], b[1][1]).catch(niente) : null,
+        D.thefork(PIN, STATO.dal, STATO.al).catch(niente),
+        STATO.cmpDal ? D.thefork(PIN, STATO.cmpDal, STATO.cmpAl).catch(niente) : null,
       ]);
       if (mio !== caricando) return;
       STATO.cur = v[0]; STATO.cmp = v[1]; STATO.cli = v[2]; STATO.cliCmp = v[3]; STATO.salute = v[4]; STATO.campagne = v[5] || [];
+      STATO.tf = v[8]; STATO.tfCmp = v[9];
+      // le persone di TheFork sera per sera, accanto agli altri numeri del giorno (per i grafici)
+      if (STATO.tf) {
+        const perSera = {};
+        STATO.tf.giorni.forEach(function (x) { perSera[x.g] = x; });
+        STATO.cur.giorni.forEach(function (x) { x.tf = perSera[x.g] && x.g >= (STATO.tf.inizio || "9999") ? perSera[x.g].persone : null; });
+      }
       STATO.bordi = [].concat(v[6] ? v[6].giorni : [], v[7] ? v[7].giorni : []);
       disegnaTutto();
     } catch (e) { if (mio === caricando) { $("#riga-periodo").textContent = ""; problema(e); } }
@@ -346,7 +355,8 @@
     const k = [
       { l: "Incasso (cassa)", v: euro(c.cassa.incasso), d: delta(c.cassa.incasso, p && p.cassa.incasso), n: c.cassa.sere ? c.cassa.sere + " sere registrate" : "nessuna sera registrata" },
       { l: "Coperti (cassa)", v: num(c.cassa.coperti), d: delta(c.cassa.coperti, p && p.cassa.coperti), n: "€ a coperto: " + euro(perCop(c)) },
-      { l: "Persone prenotate", v: num(c.prenotazioni.persone), d: delta(c.prenotazioni.persone, p && p.prenotazioni.persone), n: num(c.prenotazioni.totale) + " prenotazioni" },
+      { l: "Persone prenotate", v: num(c.prenotazioni.persone), d: delta(c.prenotazioni.persone, p && p.prenotazioni.persone),
+        n: num(c.prenotazioni.totale) + " prenotazioni (sito e telefono)" + (tfTot(STATO.tf) ? " · TheFork a parte: " + num(tfTot(STATO.tf).persone) : "") },
       { l: "Clienti nuovi", v: num(cl.nuovi), d: delta(cl.nuovi, cp && cp.nuovi), n: num(cl.tornati) + " clienti tornati" },
       { l: "Nuovi nel Club", v: num(c.club.nuovi), d: delta(c.club.nuovi, p && p.club.nuovi), n: num(c.club.totale) + " iscritti in tutto" },
       { l: "Asporto", v: euro(c.asporto.euro), d: delta(c.asporto.euro, p && p.asporto.euro), n: num(c.asporto.ordini) + " ordini" },
@@ -365,6 +375,15 @@
 
   /* ================= i riquadri ================= */
   function g(r, k) { return totale(r, k); }
+  // i totali di TheFork in un periodo (null se i dati non ci sono, o se il periodo è tutto prima della raccolta)
+  function tfTot(r) {
+    if (!r || !r.inizio || r.al < r.inizio) return null;
+    const t = { pren: 0, persone: 0, p50: 0, p30: 0, p0: 0, n50: 0, cassa: Number(r.cassaCoperti) || 0, parziale: r.dal < r.inizio };
+    r.giorni.forEach(function (x) { ["pren", "persone", "p50", "p30", "p0", "n50"].forEach(function (k) { t[k] += Number(x[k]) || 0; }); });
+    return t;
+  }
+  // il confronto vale solo se anche il periodo di prima è tutto dentro la raccolta delle email
+  function tfPrima() { const p = tfTot(STATO.tfCmp); return p && !p.parziale ? p : null; }
   const RIQUADRI = [
     { id: "incassi", ic: "💶", t: "Incassi", s: "incasso", n: function (c, p) {
         return [[euro(c.cassa.incasso), "incasso", delta(c.cassa.incasso, p && p.cassa.incasso)],
@@ -375,6 +394,16 @@
         return [[num(c.prenotazioni.totale), "prenotazioni", delta(c.prenotazioni.totale, p && p.prenotazioni.totale)],
           [num(c.prenotazioni.persone), "persone", delta(c.prenotazioni.persone, p && p.prenotazioni.persone)],
           [num(c.prenotazioni.annullate + c.prenotazioni.noshow), "annullate o non venuti", delta(c.prenotazioni.annullate + c.prenotazioni.noshow, p && (p.prenotazioni.annullate + p.prenotazioni.noshow), true)]]; } },
+    { id: "thefork", ic: "🍴", t: "TheFork", s: "tf", n: function () {
+        const t = tfTot(STATO.tf), p = tfPrima();
+        if (!t) return [["—", "persone prenotate", ""], ["—", "col 50%", ""], ["—", "dei coperti in cassa", ""]];
+        return [[num(t.persone), "persone prenotate", delta(t.persone, p && p.persone)], [pct(t.p50, t.persone), "col 50%", ""],
+          [pct(t.persone, t.cassa), "dei coperti in cassa", ""]]; },
+      nota: function () {
+        const t = tfTot(STATO.tf);
+        if (!STATO.tf) return "Dati di TheFork non ancora collegati al cruscotto.";
+        if (!t) return "Le email di TheFork si raccolgono dal " + dataBreve(STATO.tf.inizio) + ".";
+        return num(t.pren) + " prenotazioni dalle email di TheFork" + (t.parziale ? " (raccolte dal " + dataBreve(STATO.tf.inizio) + ")" : ""); } },
     { id: "clienti", ic: "👥", t: "Clienti e frequenza", s: null, n: function () {
         const c = STATO.cli, p = STATO.cliCmp;
         return [[num(c.attivi), "clienti venuti", delta(c.attivi, p && p.attivi)], [num(c.nuovi), "nuovi", delta(c.nuovi, p && p.nuovi)],
@@ -602,6 +631,56 @@
             return '<td style="background:rgba(230,178,74,' + (v ? (0.12 + 0.78 * v / max).toFixed(2) : 0.04) + ')">' + (v || "") + "</td>";
           }).join("") + "</tr>";
         }).join("") + "</table>" : '<p class="vuoto-dati">Ancora nessuna prenotazione nel periodo.</p>';
+    },
+
+    /* ---------- TheFork: chi prenota da lì, in che sere e con che sconto ---------- */
+    thefork: function (corpo) {
+      const r = STATO.tf, t = tfTot(r), p = tfPrima();
+      if (!r) { corpo.innerHTML = '<p class="vuoto-dati">I dati di TheFork non sono ancora collegati al cruscotto (manca la funzione dash_thefork nel database).</p>'; return; }
+      if (!t) { corpo.innerHTML = '<p class="vuoto-dati">In questo periodo non ci sono ancora dati: le email di TheFork si raccolgono dal ' + dataLunga(r.inizio) + ".</p>"; return; }
+      const gg = r.giorni.filter(function (x) { return x.g >= r.inizio; });
+      const sett = [1, 2, 3, 4, 5, 6, 7].map(function (d) {
+        const del = gg.filter(function (x) { return (dow(x.g) || 7) === d; }), s = { d: d, sere: del.length, pren: 0, persone: 0, p50: 0, p30: 0, p0: 0 };
+        del.forEach(function (x) { ["pren", "persone", "p50", "p30", "p0"].forEach(function (k) { s[k] += Number(x[k]) || 0; }); });
+        return s;
+      });
+      const fine = sett.filter(function (s) { return s.d === 5 || s.d === 6; }).reduce(function (a, s) { return a + s.p50; }, 0);
+      corpo.innerHTML = kpiRiga([
+        ["Prenotazioni", num(t.pren), delta(t.pren, p && p.pren)],
+        ["Persone", num(t.persone), delta(t.persone, p && p.persone)],
+        ["Col 50%", num(t.p50), delta(t.p50, p && p.p50, true), pct(t.p50, t.persone) + " delle persone"],
+        ["Col 30%", num(t.p30), delta(t.p30, p && p.p30), pct(t.p30, t.persone) + " delle persone"],
+        ["Senza sconto", num(t.p0), delta(t.p0, p && p.p0), pct(t.p0, t.persone) + " delle persone"],
+        ["Quota sui coperti in cassa", pct(t.persone, t.cassa), "", num(t.cassa) + " coperti in cassa nelle stesse sere"],
+        ["50% di venerdì e sabato", num(fine), "", pct(fine, t.p50) + " di tutto il 50%"],
+      ]) +
+      '<div class="griglia">' + card("c8", "Persone prenotate da TheFork, sera per sera", canvas("d-tf", "alto")) +
+        card("c4", "Con che sconto", canvas("d-tfs", "alto")) + "</div>" +
+      '<div class="griglia">' + card("c6", "Giorni della settimana (persone)", canvas("d-tfw")) +
+        card("c6", "Giorno per giorno della settimana", tabella(
+          [["Giorno"], ["Sere", 1], ["Prenotazioni", 1], ["Persone", 1], ["Col 50%", 1], ["Col 30%", 1], ["Senza sconto", 1], ["Persone a sera", 1]],
+          sett.map(function (s) { return { c: [GIORNI_ISO[s.d], num(s.sere), num(s.pren), num(s.persone), num(s.p50), num(s.p30), num(s.p0), num(s.sere ? Math.round(10 * s.persone / s.sere) / 10 : null)] }; }))) + "</div>" +
+      '<p class="dim">Fonte: le email «Nuova prenotazione» di TheFork' + (t.parziale ? ", raccolte dal " + dataLunga(r.inizio) : "") +
+        ". Contano chi ha prenotato: chi poi ha annullato o non è venuto resta nel conto, quindi il numero può essere un po' più alto di quello di TheFork Manager." +
+        (r.ultimaEmail ? " Ultima email letta: " + quando(r.ultimaEmail) + "." : "") + "</p>";
+      const sconti = [["Col 50%", "p50", FIAMMA], ["Col 30%", "p30", ORO], ["Senza sconto", "p0", BASILICO]];
+      const pila = function (id, etichette, righe) {
+        disegna(id, $("#" + id), {
+          type: "bar",
+          data: { labels: etichette, datasets: sconti.map(function (s) {
+            return { label: s[0], data: righe.map(function (x) { return x[s[1]]; }), backgroundColor: s[2], borderRadius: 3 }; }) },
+          options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+            scales: { x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 16 } }, y: { stacked: true, beginAtZero: true } } },
+        });
+      };
+      pila("d-tf", gg.map(function (x) { return dataBreve(x.g); }), gg);
+      pila("d-tfw", sett.map(function (s) { return GIORNI_ISO[s.d]; }), sett);
+      disegna("d-tfs", $("#d-tfs"), {
+        type: "doughnut",
+        data: { labels: sconti.map(function (s) { return s[0]; }),
+          datasets: [{ data: sconti.map(function (s) { return t[s[1]]; }), backgroundColor: sconti.map(function (s) { return s[2]; }), borderColor: "#2a1d18", borderWidth: 2 }] },
+        options: { responsive: true, maintainAspectRatio: false, cutout: "58%", plugins: { legend: { position: "right" } } },
+      });
     },
 
     /* ---------- clienti ---------- */

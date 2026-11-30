@@ -45,6 +45,7 @@
     salute: function (pin) { return rpc("dash_salute", { p_pin: pin }); },
     impostazioni: function (pin) { return rpc("dash_impostazioni", { p_pin: pin }); },
     campagne: function (pin) { return rpc("camp_panoramica", { p_pin: pin }); },
+    thefork: function (pin, dal, al) { return rpc("dash_thefork", { p_pin: pin, p_dal: dal, p_al: al }); },
     periodoSalva: function (pin, p) {
       return rpc("dash_periodo_salva", { p_pin: pin, p_id: p.id || null, p_nome: p.nome, p_tipo: p.tipo,
         p_dal: p.dal, p_al: p.al || null, p_note: p.note || "" });
@@ -254,6 +255,22 @@
             { emoji: "🍹", nome: "Spritz offerto", usciti: 6, limite: null }],
           wa: { attivo: true, giorni: 3, inviati: 140, letti: 118, errori: 4, scopertiDopo: 22 },
           gruppi: [1, 2, 3, 4, 5, 6, 7, 8].map(function (g) { return { gruppo: g, contatti: g === 8 ? 34 : 50, scoperti: Math.max(0, 14 - g), whatsapp: Math.max(0, 40 - g * 5) }; }) }];
+      });
+    },
+    thefork: function (pin, dal, al) {
+      return attendi(function () {
+        controlla(pin);
+        const inizio = "2026-10-30";
+        const gg = giorni(dal, al).map(function (g) {
+          const r = caso("tf" + g), d = aData(g).getUTCDay(), fine = d === 5 || d === 6 || d === 0;
+          if (g < inizio || g > oggiRoma()) return { g: g, pren: 0, persone: 0, p50: 0, p30: 0, p0: 0, n50: 0 };
+          const pren = Math.round((fine ? 5 : 1.5) * (0.4 + r() * 1.2)), persone = Math.round(pren * (2.4 + r()));
+          const p50 = Math.round(persone * (0.45 + r() * 0.25)), p0 = r() < 0.2 ? Math.min(2, persone - p50) : 0;
+          return { g: g, pren: pren, persone: persone, p50: p50, p30: persone - p50 - p0, p0: p0, n50: Math.round(pren * 0.55) };
+        });
+        const cassa = giorni(dal, al).filter(function (g) { return g >= inizio; }).map(giornoDemo)
+          .reduce(function (s, x) { return s + (x.coperti || 0); }, 0);
+        return { dal: dal, al: al, inizio: inizio, ultimaEmail: new Date(Date.now() - 2 * 36e5).toISOString(), cassaCoperti: cassa, giorni: gg };
       });
     },
     periodoSalva: function (pin, p) {

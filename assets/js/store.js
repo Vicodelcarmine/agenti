@@ -1123,6 +1123,24 @@ const Store = (function () {
   }
   const ORARIO = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+  // demo: qualche prenotazione TheFork finta per la sera chiesta e per le prossime
+  function tfGiorno(pin, sera) {
+    return rete(function () {
+      controllaPin(leggi(), pin);
+      const oggi = prenOggi(), s = /^\d{4}-\d\d-\d\d$/.test(sera || "") ? sera : oggi;
+      const nomi = ["ROSSI Marta", "BIANCHI Luca", "CONTI Sara", "GALLI Paolo", "MORETTI Anna"];
+      const quante = function (g) { const d = new Date(g + "T12:00:00").getDay(); return d === 5 || d === 6 ? 4 : d === 0 ? 2 : 1; };
+      const piu = function (g, n) { const d = new Date(g + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+      const lista = nomi.slice(0, quante(s)).map(function (n, i) {
+        return { id: "demo-" + s + "-" + i, nome: n, telefono: "+3933300000" + (10 + i), persone: 2 + (i % 3), sconto: [50, 30, 50, 0, 30][i],
+          ricevuta: new Date(Date.now() - (i + 1) * 36e5).toISOString() };
+      });
+      const prossimi = [];
+      for (let j = 0; j < 14; j++) { const g = piu(oggi, j), n = quante(g); prossimi.push({ sera: g, prenotazioni: n, persone: n * 3 }); }
+      return { sera: s, ultimaEmail: new Date(Date.now() - 36e5).toISOString(), lista: lista, prossimi: prossimi };
+    });
+  }
+
   function prenGiorno(pin, sera) {
     return rete(function () {
       controllaPin(leggi(), pin);
@@ -1442,7 +1460,7 @@ const Store = (function () {
     clubOfferte, clubSalvaOfferte, clubMessaggi, clubGiroOra, clubProvaAvviso,
     clubStatoInvii: function () { return Promise.resolve({ email: false }); },
     clubInvia: function () { return Promise.resolve({ inviati: 0 }); },
-    prenGiorno, prenAggiungi, prenNomeDaTelefono, prenModifica, prenImpostazioni, prenSalvaImpostazioni, prenNovita, prenVisto,
+    prenGiorno, tfGiorno, prenAggiungi, prenNomeDaTelefono, prenModifica, prenImpostazioni, prenSalvaImpostazioni, prenNovita, prenVisto,
     prenSalvaPush: function () { return Promise.reject(errore("demo", "Nella demo le notifiche non partono")); },
     prenProvaAvviso: function () { return Promise.reject(errore("demo", "Nella demo le notifiche non partono")); },
     aspImpostazioni, aspSalvaImpostazioni, aspStorico, waImpostazioni, waSalva, waMessaggi, waRispondi,
@@ -1586,6 +1604,8 @@ const Store = (function () {
 
     // Prenotazioni dal sito (funzioni SQL: supabase/10-prenotazioni.sql)
     prenGiorno: function (pin, sera) { return rpc("pren_giorno", { p_pin: pin, p_sera: sera || "" }); },
+    // le prenotazioni TheFork di una sera, dalle email (supabase/40-dashboard-thefork.sql): solo da leggere
+    tfGiorno: function (pin, sera) { return rpc("tf_giorno", { p_pin: pin, p_sera: sera || "" }); },
     prenAggiungi: function (pin, dati) { return rpc("pren_aggiungi", { p_pin: pin, p_dati: dati }); },
     // il nome di un cliente già visto dal suo numero: la ricerca della dashboard da computer (21-dashboard-statistiche.sql)
     prenNomeDaTelefono: function (pin, telefono) {

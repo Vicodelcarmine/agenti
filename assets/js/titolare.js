@@ -1339,6 +1339,9 @@
       const d = await conPin(function (p) { return S.prenGiorno(p, prSera); });
       prDati = d;
       prSera = d.sera;
+      // le prenotazioni TheFork della stessa sera (dalle email): se non arrivano, l'elenco resta com'era
+      let tf = null;
+      try { tf = S.tfGiorno ? await conPin(function (p) { return S.tfGiorno(p, d.sera); }) : null; } catch (e) { tf = null; }
       $("#pr-sera").textContent = nomeGiorno(d.sera) + (nomeGiorno(d.sera) === C.dataBreve(d.sera) ? "" : " · " + C.dataBreve(d.sera)) +
         (d.sera.slice(0, 4) === d.oggi.slice(0, 4) ? "" : " " + d.sera.slice(0, 4));
       $("#pr-data").value = d.sera;
@@ -1351,18 +1354,39 @@
       const turni = d.turni.filter(function (t, i) { return i === 0 || t.lista.length > 0; });
       $("#pr-turni").innerHTML = turni.length ? turni.map(function (t) { return disegnaTurno(t, d.coperti); }).join("")
         : '<div class="card"><p class="vuoto">Nessun turno impostato.</p></div>';
+      if (tf && tf.lista.length) $("#pr-turni").insertAdjacentHTML("beforeend", disegnaThefork(tf));
       segnaArrivi();
-      // dei prossimi 14 giorni si vedono solo quelli con almeno una prenotazione
-      const conPren = d.prossimi.filter(function (g) { return g.prenotazioni > 0; });
+      // dei prossimi 14 giorni si vedono solo quelli con almeno una prenotazione (nostra o di TheFork)
+      const tfSere = {};
+      ((tf && tf.prossimi) || []).forEach(function (g) { tfSere[g.sera] = g; });
+      const conPren = d.prossimi.filter(function (g) { return g.prenotazioni > 0 || tfSere[g.sera]; });
       $("#pr-prossimi").innerHTML = conPren.length ? conPren.map(function (g) {
         return '<li data-sera="' + g.sera + '" style="cursor:pointer"' + (g.sera === d.sera ? ' class="qui"' : "") + '>' +
           '<span class="cresce"><b>' + C.esc(nomeGiorno(g.sera)) + "</b>" +
           (nomeGiorno(g.sera) !== C.dataBreve(g.sera) ? ' <span class="dim">' + C.dataBreve(g.sera) + "</span>" : "") + "</span>" +
           (g.chiuso ? '<span class="pill">chiuso</span>'
-            : g.prenotazioni ? '<span class="pill oro">' + g.prenotazioni + (g.prenotazioni === 1 ? " tavolo" : " tavoli") +
-              " · " + persone(g.persone) + "</span>" : '<span class="dim">—</span>') + "</li>";
+            : (g.prenotazioni ? '<span class="pill oro">' + g.prenotazioni + (g.prenotazioni === 1 ? " tavolo" : " tavoli") +
+              " · " + persone(g.persone) + "</span>" : "") +
+              (tfSere[g.sera] ? '<span class="pill">🍴 ' + tfSere[g.sera].prenotazioni + " · " + persone(tfSere[g.sera].persone) + "</span>" : "")) + "</li>";
       }).join("") : '<li class="vuoto">Nessuna prenotazione nei prossimi 14 giorni.</li>';
     } catch (e) { errore(e); }
+  }
+
+  // le prenotazioni TheFork della sera: si leggono e basta (arrivi e annullamenti restano su TheFork Manager).
+  // Dall'email non si sa l'orario, e chi ha annullato dopo resta in elenco.
+  function disegnaThefork(tf) {
+    const tot = tf.lista.reduce(function (t, x) { return t + (Number(x.persone) || 0); }, 0);
+    return '<div class="card turno">' +
+      '<div class="riga"><h3 class="cresce" style="margin:0">🍴 TheFork</h3>' +
+      '<span class="pill">' + tf.lista.length + (tf.lista.length === 1 ? " tavolo" : " tavoli") + " · " + persone(tot) + "</span></div>" +
+      '<ul class="lista">' + tf.lista.map(function (x) {
+        return '<li><span class="persone-tondo">' + x.persone + "</span>" +
+          '<div class="cresce"><b>' + C.esc(x.nome || "Senza nome") + "</b>" +
+          '<div class="dim">🍴 TheFork · ' + (x.sconto >= 50 ? "sconto 50%" : x.sconto > 0 ? "sconto " + x.sconto + "%" : "senza sconto") + "</div></div>" +
+          (x.sconto >= 50 ? '<span class="pill no">50%</span>' : x.sconto > 0 ? '<span class="pill oro">' + x.sconto + "%</span>" : '<span class="pill ok">pieno</span>') +
+          (x.telefono ? '<a class="btn vuoto piccolo" style="margin-left:6px" href="tel:' + C.esc(x.telefono) + '">📞</a>' : "") + "</li>";
+      }).join("") + "</ul>" +
+      '<p class="dim" style="margin-top:8px">Dalle email di TheFork: orario, modifiche e annullamenti si vedono su TheFork Manager.</p></div>';
   }
 
   // un turno = una fascia di orari di arrivo con i suoi coperti; dentro, ogni tavolo con la sua ora
