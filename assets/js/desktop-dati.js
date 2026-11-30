@@ -266,7 +266,10 @@
           if (g < inizio || g > oggiRoma()) return { g: g, pren: 0, persone: 0, p50: 0, p30: 0, p0: 0, n50: 0 };
           const pren = Math.round((fine ? 5 : 1.5) * (0.4 + r() * 1.2)), persone = Math.round(pren * (2.4 + r()));
           const p50 = Math.round(persone * (0.45 + r() * 0.25)), p0 = r() < 0.2 ? Math.min(2, persone - p50) : 0;
-          return { g: g, pren: pren, persone: persone, p50: p50, p30: persone - p50 - p0, p0: p0, n50: Math.round(pren * 0.55) };
+          const segnata = g >= piu(oggiRoma(), -6) && g < oggiRoma(), nv = segnata && r() < 0.3 ? Math.min(2, persone) : 0;
+          return { g: g, pren: pren, persone: persone, p50: p50, p30: persone - p50 - p0, p0: p0, n50: Math.round(pren * 0.55),
+            annullate: 0, annPersone: r() < 0.25 ? 2 : 0, arrivati: segnata ? persone - nv : 0, nArrivati: segnata ? pren : 0, noshow: nv,
+            daSegnare: segnata ? 0 : persone };
         });
         const cassa = giorni(dal, al).filter(function (g) { return g >= inizio; }).map(giornoDemo)
           .reduce(function (s, x) { return s + (x.coperti || 0); }, 0);

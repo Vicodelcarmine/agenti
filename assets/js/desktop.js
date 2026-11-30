@@ -310,6 +310,8 @@
         STATO.tf.giorni.forEach(function (x) { perSera[x.g] = x; });
         STATO.cur.giorni.forEach(function (x) { x.tf = perSera[x.g] && x.g >= (STATO.tf.inizio || "9999") ? perSera[x.g].persone : null; });
       }
+      // tutte le persone prenotate di una sera: le nostre più quelle di TheFork
+      STATO.cur.giorni.forEach(function (x) { x.tutte = (Number(x.persone) || 0) + (Number(x.tf) || 0); });
       STATO.bordi = [].concat(v[6] ? v[6].giorni : [], v[7] ? v[7].giorni : []);
       disegnaTutto();
     } catch (e) { if (mio === caricando) { $("#riga-periodo").textContent = ""; problema(e); } }
@@ -394,6 +396,15 @@
         return [[num(c.prenotazioni.totale), "prenotazioni", delta(c.prenotazioni.totale, p && p.prenotazioni.totale)],
           [num(c.prenotazioni.persone), "persone", delta(c.prenotazioni.persone, p && p.prenotazioni.persone)],
           [num(c.prenotazioni.annullate + c.prenotazioni.noshow), "annullate o non venuti", delta(c.prenotazioni.annullate + c.prenotazioni.noshow, p && (p.prenotazioni.annullate + p.prenotazioni.noshow), true)]]; } },
+    // tutte le prenotazioni insieme (sito, telefono e TheFork): i riquadri separati restano, il titolare deciderà poi
+    { id: "tutte", ic: "📒", t: "Tutte le prenotazioni", s: "tutte", n: function (c) {
+        const t = tfTot(STATO.tf), tf = t ? t.persone : 0, tot = c.prenotazioni.persone + tf;
+        return [[num(tot), "persone prenotate", ""], [t ? pct(tf, tot) : "—", "da TheFork", ""],
+          [pct(tot, c.cassa.coperti), "dei coperti in cassa", ""]]; },
+      nota: function (c) {
+        const t = tfTot(STATO.tf);
+        return "Sito e telefono " + num(c.prenotazioni.persone) + " · TheFork " + (t ? num(t.persone) : "—") +
+          (t && t.parziale ? " (dal " + dataBreve(STATO.tf.inizio) + ")" : ""); } },
     { id: "thefork", ic: "🍴", t: "TheFork", s: "tf", n: function () {
         const t = tfTot(STATO.tf), p = tfPrima();
         if (!t) return [["—", "persone prenotate", ""], ["—", "col 50%", ""], ["—", "dei coperti in cassa", ""]];
@@ -633,6 +644,54 @@
         }).join("") + "</table>" : '<p class="vuoto-dati">Ancora nessuna prenotazione nel periodo.</p>';
     },
 
+    /* ---------- tutte le prenotazioni insieme: sito, telefono e TheFork, contro i coperti in cassa ---------- */
+    tutte: function (corpo) {
+      const c = STATO.cur, r = STATO.tf, t = tfTot(r), can = c.prenotazioni.canali;
+      const somma = function (filtro) { return Object.keys(can).filter(filtro).reduce(function (s, k) { return s + (Number(can[k].persone) || 0); }, 0); };
+      // il totale nostro è quello del riquadro Prenotazioni: il sito è quel che resta tolte quelle segnate a mano
+      const mano = somma(function (k) { return k.indexOf("manuale:") === 0; }), sito = Math.max(0, (Number(c.prenotazioni.persone) || 0) - mano);
+      const tf = t ? t.persone : 0, tot = sito + mano + tf, cassa = Number(c.cassa.coperti) || 0;
+      const gg = c.giorni;
+      const sett = [1, 2, 3, 4, 5, 6, 7].map(function (d) {
+        const s = { d: d, nostre: 0, tf: 0, cassa: 0 };
+        gg.filter(function (x) { return (dow(x.g) || 7) === d; }).forEach(function (x) {
+          s.nostre += Number(x.persone) || 0; s.tf += Number(x.tf) || 0; s.cassa += Number(x.coperti) || 0; });
+        return s;
+      });
+      corpo.innerHTML = kpiRiga([
+        ["Persone prenotate in tutto", num(tot), "", "sito, telefono e TheFork"],
+        ["Dal sito", num(sito), "", pct(sito, tot) + " dei prenotati"],
+        ["Per telefono", num(mano), "", pct(mano, tot) + " dei prenotati"],
+        ["Da TheFork", t ? num(tf) : "—", "", t ? pct(tf, tot) + " dei prenotati" : "dati non collegati"],
+        ["Coperti in cassa", num(cassa), "", pct(tot, cassa) + " avevano prenotato"],
+        ["Senza prenotazione", cassa ? num(Math.max(0, cassa - tot)) : "—", "", "coperti in cassa meno i prenotati"],
+      ]) +
+      '<div class="griglia">' + card("c8", "Prenotati sera per sera, e coperti in cassa", canvas("d-tt", "alto")) +
+        card("c4", "Da dove prenotano (persone)", canvas("d-ttc", "alto")) + "</div>" +
+      '<div class="griglia">' + card("c12", "Giorno per giorno della settimana", tabella(
+        [["Giorno"], ["Sito e telefono", 1], ["TheFork", 1], ["Prenotati in tutto", 1], ["Coperti in cassa", 1], ["Senza prenotazione", 1], ["TheFork sui coperti", 1]],
+        sett.map(function (s) { return { c: [GIORNI_ISO[s.d], num(s.nostre), num(s.tf), num(s.nostre + s.tf), num(s.cassa),
+          num(Math.max(0, s.cassa - s.nostre - s.tf)), pct(s.tf, s.cassa)] }; }))) + "</div>" +
+      '<p class="dim">Le prenotazioni annullate non si contano. Quelle di TheFork arrivano dalle email' +
+        (t && t.parziale ? ", raccolte dal " + dataLunga(r.inizio) + ": prima di quella sera qui compaiono solo sito e telefono" : "") +
+        ". «Senza prenotazione» è una stima: chi prenota e poi non viene resta tra i prenotati finché non lo segni.</p>";
+      disegna("d-tt", $("#d-tt"), {
+        type: "bar",
+        data: { labels: gg.map(function (x) { return dataBreve(x.g); }), datasets: [
+          { label: "Sito e telefono", data: gg.map(function (x) { return Number(x.persone) || 0; }), backgroundColor: ORO, borderRadius: 3, stack: "p", order: 2 },
+          { label: "TheFork", data: gg.map(function (x) { return Number(x.tf) || 0; }), backgroundColor: "#2f8f83", borderRadius: 3, stack: "p", order: 2 },
+          { label: "Coperti in cassa", data: gg.map(function (x) { return x.coperti; }), type: "line", borderColor: CREMA, borderWidth: 2, pointRadius: 0, tension: .3, spanGaps: true, order: 1 },
+        ] },
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+          scales: { x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 16 } }, y: { stacked: true, beginAtZero: true } } },
+      });
+      disegna("d-ttc", $("#d-ttc"), {
+        type: "doughnut",
+        data: { labels: ["Sito", "Telefono", "TheFork"], datasets: [{ data: [sito, mano, tf], backgroundColor: [ORO, "#d97a4a", "#2f8f83"], borderColor: "#2a1d18", borderWidth: 2 }] },
+        options: { responsive: true, maintainAspectRatio: false, cutout: "58%", plugins: { legend: { position: "right" } } },
+      });
+    },
+
     /* ---------- TheFork: chi prenota da lì, in che sere e con che sconto ---------- */
     thefork: function (corpo) {
       const r = STATO.tf, t = tfTot(r), p = tfPrima();
@@ -645,6 +704,26 @@
         return s;
       });
       const fine = sett.filter(function (s) { return s.d === 5 || s.d === 6; }).reduce(function (a, s) { return a + s.p50; }, 0);
+      // il controllo dell'addebito: mese per mese, le persone che il titolare ha segnato arrivate, da mettere accanto alla fattura di TheFork
+      let controllo = "";
+      if (gg.length && gg[0].daSegnare !== undefined) {
+        const mesi = {};
+        gg.forEach(function (x) {
+          const m = mesi[x.g.slice(0, 7)] = mesi[x.g.slice(0, 7)] || { persone: 0, annPersone: 0, noshow: 0, arrivati: 0, daSegnare: 0 };
+          Object.keys(m).forEach(function (k) { m[k] += Number(x[k]) || 0; });
+        });
+        controllo = '<div class="griglia">' + card("c12", "Controllo dell'addebito TheFork (persone)", tabella(
+          [["Mese"], ["Prenotate", 1], ["Annullate", 1], ["Non venuti", 1], ["Arrivati", 1], ["Ancora da segnare", 1], ["Da confrontare con la fattura", 1]],
+          Object.keys(mesi).sort().map(function (k) {
+            const m = mesi[k];
+            return { c: [nomeMese(k), num(m.persone + m.annPersone), num(m.annPersone), num(m.noshow), "<b>" + num(m.arrivati) + "</b>", num(m.daSegnare),
+              m.daSegnare ? "tra " + num(m.arrivati) + " e " + num(m.arrivati + m.daSegnare) : "<b>" + num(m.arrivati) + "</b>"] };
+          })) +
+          '<p class="dim" style="margin-top:8px">TheFork addebita le persone delle prenotazioni andate a buon fine. «Arrivati» sono quelle che hai segnato tu nel cruscotto: ' +
+          "se ogni sera segni tutti i tavoli TheFork (arrivati, non venuti o annullata), l'ultima colonna è il numero da confrontare con la fattura del mese. " +
+          (r.inizioArrivi ? "Gli arrivi si segnano dal " + dataLunga(r.inizioArrivi) + ": per le sere di prima il confronto non vale."
+            : "Finora non è stato segnato nessun arrivo: il confronto comincia dalla prima sera in cui li segni.") + "</p>") + "</div>";
+      }
       corpo.innerHTML = kpiRiga([
         ["Prenotazioni", num(t.pren), delta(t.pren, p && p.pren)],
         ["Persone", num(t.persone), delta(t.persone, p && p.persone)],
@@ -660,8 +739,9 @@
         card("c6", "Giorno per giorno della settimana", tabella(
           [["Giorno"], ["Sere", 1], ["Prenotazioni", 1], ["Persone", 1], ["Col 50%", 1], ["Col 30%", 1], ["Senza sconto", 1], ["Persone a sera", 1]],
           sett.map(function (s) { return { c: [GIORNI_ISO[s.d], num(s.sere), num(s.pren), num(s.persone), num(s.p50), num(s.p30), num(s.p0), num(s.sere ? Math.round(10 * s.persone / s.sere) / 10 : null)] }; }))) + "</div>" +
+      controllo +
       '<p class="dim">Fonte: le email «Nuova prenotazione» di TheFork' + (t.parziale ? ", raccolte dal " + dataLunga(r.inizio) : "") +
-        ". Contano chi ha prenotato: chi poi ha annullato o non è venuto resta nel conto, quindi il numero può essere un po' più alto di quello di TheFork Manager." +
+        ". Contano chi ha prenotato: chi ha annullato su TheFork resta nel conto finché non lo segni annullato nel cruscotto, quindi il numero può essere un po' più alto di quello di TheFork Manager." +
         (r.ultimaEmail ? " Ultima email letta: " + quando(r.ultimaEmail) + "." : "") + "</p>";
       const sconti = [["Col 50%", "p50", FIAMMA], ["Col 30%", "p30", ORO], ["Senza sconto", "p0", BASILICO]];
       const pila = function (id, etichette, righe) {
