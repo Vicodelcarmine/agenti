@@ -6,7 +6,7 @@
   const C = Comune;
   const S = Store;
   let pin = null;
-  let schedaAttiva = "riscatta";
+  let schedaAttiva = "prenota";   // la pagina che si apre entrando (un buono inquadrato apre comunque Riscatta)
   let premiBozza = [];
 
   /* ---------- PIN ---------- */
