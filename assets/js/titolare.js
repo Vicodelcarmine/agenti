@@ -1391,6 +1391,10 @@
       '<span class="persone-tondo">' + x.persone + "</span>" +
       '<div class="cresce"><b>' + C.esc(x.nome || "Senza nome") + "</b>" + (x.vip ? ' <span class="pill vip">⭐ VIP</span>' : "") +
       '<div class="dim">🍴 TheFork' + (x.arrivo === "arrivati" ? " · ✅ arrivati" : x.arrivo === "noshow" ? " · non venuti" : "") +
+        // modifiche e cancellazioni arrivate da TheFork per email
+        (x.personePrima ? " · ✏️ modificata: erano " + x.personePrima : "") +
+        (x.seraPrima ? " · ✏️ spostata dal " + C.esc(C.dataBreve(x.seraPrima)) : "") +
+        (x.annullata && x.annullataThefork ? " · cancellata dal cliente" : "") +
         (x.doppia ? " · ha prenotato anche dal sito: conta una volta" : "") +
         (x.annullata || fatta || x.turnoScelto || x.sconto >= 50 ? "" : " · orario da controllare") + "</div></div>" +
       (x.annullata ? '<span class="pill no">annullata</span>'
