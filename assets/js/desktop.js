@@ -561,9 +561,9 @@
   }
   const canvas = function (id, classe) { return '<div class="grafico ' + (classe || "") + '"><canvas id="' + id + '"></canvas></div>'; };
 
-  // il riquadro del collegamento automatico della cassa (la chiave) resta nascosto: scelta del titolare
-  // (26/10/2026). Per riaprirlo: MOSTRA_COLLEGAMENTO = true
-  const MOSTRA_COLLEGAMENTO = false;
+  // il riquadro del collegamento automatico della cassa (la chiave): nascosto il 26/10/2026, riacceso il
+  // 10/12/2026 su richiesta del titolare (la cassa nuova manda l'incasso dal magazzino, serve la chiave)
+  const MOSTRA_COLLEGAMENTO = true;
   // le tendine aperte (categorie degli articoli, mesi delle sere): restano aperte finché non si chiude la pagina
   const APERTE_CAT = new Set(), APERTI_MESI = new Set();
   let modificaCategorie = false;
@@ -587,7 +587,7 @@
       (MOSTRA_COLLEGAMENTO ? card("c4", "🔌 Collegamento automatico (cassa)",
         '<p>' + (erp.collegato ? '<span class="pill ok">collegato</span> chiave creata il ' + quando(erp.creata) : '<span class="pill no">non collegato</span>') + "</p>" +
         '<p class="dim" style="margin-top:8px">Ultimo invio: ' + quando(erp.ultimoInvio) + (erp.ultimoEsito ? " · " + esc(erp.ultimoEsito) : "") + "</p>" +
-        '<p class="dim" style="margin-top:8px">Le chiusure di cassa arrivano da sole da Google Drive (account chiusurevico, ogni mattina tra le 7 e le 8) con una chiave. Istruzioni: <b>MENU/collegamento-cassa/LEGGIMI.md</b>. Più avanti la stessa chiave servirà al gestionale o al POS.</p>' +
+        '<p class="dim" style="margin-top:8px">L\'incasso della sera arriva da solo dalla cassa nuova, con una chiave. La chiave si incolla nel magazzino: Home → Cassa nuova → <b>Incasso al cruscotto</b>.</p>' +
         '<p style="margin-top:12px"><button class="btn ' + (erp.collegato ? "vuoto" : "oro") + '" id="b-chiave">' + (erp.collegato ? "Crea una chiave nuova" : "Crea la chiave del collegamento") + "</button></p>") : "") +
       "</div>" +
       '<div id="cassa-articoli"></div>' +
@@ -596,10 +596,10 @@
       disegnaTabCassa();
       disegnaArticoliCassa();
       if (MOSTRA_COLLEGAMENTO) $("#b-chiave").addEventListener("click", async function () {
-        if (erp.collegato && !confirm("Creo una chiave nuova? Quella vecchia smette subito di funzionare: andrà cambiata anche nello script di Google (Proprietà script → VICO_CHIAVE).")) return;
+        if (erp.collegato && !confirm("Creo una chiave nuova? Quella vecchia smette subito di funzionare: andrà incollata di nuovo nel magazzino, pagina «Incasso al cruscotto».")) return;
         try {
           const r = await D.erpChiave(PIN);
-          apriFinestra("<h2>🔑 Chiave del collegamento</h2><p class=\"muted\" style=\"margin-top:6px\">Copiala adesso e incollala nello script di Google (Proprietà script → <b>VICO_CHIAVE</b>): <b>non si vedrà più</b>. Non mandarla per messaggio e non metterla nel codice.</p>" +
+          apriFinestra("<h2>🔑 Chiave del collegamento</h2><p class=\"muted\" style=\"margin-top:6px\">Copiala adesso e incollala nel magazzino, pagina <b>Incasso al cruscotto</b>: <b>non si vedrà più</b>. Non mandarla per messaggio e non metterla nel codice.</p>" +
             '<div class="chiave" id="la-chiave">' + esc(r.chiave) + '</div><button class="btn oro" id="b-copia">Copia</button> <span class="dim" id="copiata"></span>');
           $("#b-copia").addEventListener("click", function () {
             navigator.clipboard.writeText(r.chiave).then(function () { $("#copiata").textContent = "Copiata ✓"; }, function () { $("#copiata").textContent = "Selezionala e copia a mano"; });
