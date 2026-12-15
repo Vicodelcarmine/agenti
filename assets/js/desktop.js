@@ -242,6 +242,11 @@
   function impostaPeriodo(dal, al, preset) {
     STATO.dal = dal; STATO.al = al; STATO.preset = preset || "";
     if (preset) scrivi("vdc_desk_preset", preset);
+    // «Un giorno» e «Dal… al…»: le date le sceglie il titolare, e restano anche alla prossima apertura
+    const mano = preset === "giorno" || preset === "scelto";
+    if (mano) scrivi("vdc_desk_mano", [dal, al]);
+    $("#mano-giorno").hidden = preset !== "giorno"; $("#mano-periodo").hidden = preset !== "scelto";
+    $("#giorno").value = dal;
     const c = confrontoDi(dal, al, STATO.modoCmp);
     STATO.cmpDal = c[0]; STATO.cmpAl = c[1];
     $("#dal").value = dal; $("#al").value = al;
@@ -249,15 +254,28 @@
     carica();
   }
   $$("#periodi button").forEach(function (b) {
-    b.addEventListener("click", function () { const p = periodoDa(b.dataset.p); $("#periodi-salvati").value = ""; impostaPeriodo(p[0], p[1], b.dataset.p); });
+    b.addEventListener("click", function () {
+      const k = b.dataset.p, ieri = piu(D.oggiRoma(), -1);
+      $("#periodi-salvati").value = "";
+      // a mano: si parte da quello che si sta guardando (un giorno: l'ultimo del periodo, al più ieri) e poi si cambia
+      if (k === "giorno") { const g = STATO.al && STATO.al < D.oggiRoma() ? STATO.al : ieri; impostaPeriodo(g, g, k); apriData("#giorno"); return; }
+      if (k === "scelto") { impostaPeriodo(STATO.dal || ieri, STATO.al || ieri, k); apriData("#dal"); return; }
+      const p = periodoDa(k); impostaPeriodo(p[0], p[1], k);
+    });
   });
+  function apriData(s) { const i = $(s); try { i.focus(); if (i.showPicker) i.showPicker(); } catch (e) {} }
+  function unGiorno(g) { if (g) { $("#periodi-salvati").value = ""; impostaPeriodo(g, g, "giorno"); } }
+  $("#giorno").addEventListener("change", function () { unGiorno(this.value); });
+  $("#g-prima").addEventListener("click", function () { unGiorno(piu(STATO.dal, -1)); });
+  $("#g-dopo").addEventListener("click", function () { unGiorno(piu(STATO.dal, 1)); });
   ["#dal", "#al"].forEach(function (s) {
     $(s).addEventListener("change", function () {
       const dal = $("#dal").value, al = $("#al").value;
-      if (!dal || !al || al < dal) return;
+      if (!dal || !al) return;
+      if (al < dal) { alert("Il giorno «al» viene prima del giorno «dal»: correggi una delle due date."); return; }
       if (giorniTra(dal, al) > 400) { alert("Al massimo 400 giorni alla volta."); return; }
       $("#periodi-salvati").value = "";
-      impostaPeriodo(dal, al, "");
+      impostaPeriodo(dal, al, "scelto");
     });
   });
   $("#confronto").addEventListener("change", function () {
@@ -349,13 +367,21 @@
       (info ? '<div class="avviso info">' + info + "</div>" : "");
   }
 
+  /* ================= l'offerto dal titolare ================= */
+  // È GIÀ dentro l'incasso (lo paga lui, in contanti): non si somma mai, si fa solo vedere, in giallo.
+  function offertoRiga(o, corto) {
+    return o > 0 ? '<span class="offerto">🤝 di cui offerto' + (corto ? "" : " dal titolare") + ": " + euro(o) + "</span>" : "";
+  }
+  // quanto è entrato dai clienti: incasso meno offerto
+  function daClienti(cassa) { return cassa && cassa.incasso != null ? cassa.incasso - (cassa.offerto || 0) : null; }
+
   /* ================= numeri in alto ================= */
   function totale(r, k) { return r ? r.giorni.reduce(function (s, x) { return s + (Number(x[k]) || 0); }, 0) : null; }
   function disegnaKpi() {
     const c = STATO.cur, p = STATO.cmp, cl = STATO.cli, cp = STATO.cliCmp;
     const perCop = function (r) { return r && r.cassa.coperti ? r.cassa.incasso / r.cassa.coperti : null; };
     const k = [
-      { l: "Incasso (cassa)", v: euro(c.cassa.incasso), d: delta(c.cassa.incasso, p && p.cassa.incasso), n: c.cassa.sere ? c.cassa.sere + " sere registrate" : "nessuna sera registrata" },
+      { l: "Incasso (cassa)", v: euro(c.cassa.incasso), d: delta(c.cassa.incasso, p && p.cassa.incasso), n: (c.cassa.sere ? c.cassa.sere + " sere registrate" : "nessuna sera registrata") + offertoRiga(c.cassa.offerto) },
       { l: "Coperti (cassa)", v: num(c.cassa.coperti), d: delta(c.cassa.coperti, p && p.cassa.coperti), n: "€ a coperto: " + euro(perCop(c)) },
       { l: "Persone prenotate", v: num(c.prenotazioni.persone), d: delta(c.prenotazioni.persone, p && p.prenotazioni.persone),
         n: num(c.prenotazioni.totale) + " prenotazioni (sito e telefono)" + (tfTot(STATO.tf) ? " · TheFork a parte: " + num(tfTot(STATO.tf).persone) : "") },
@@ -391,7 +417,7 @@
         return [[euro(c.cassa.incasso), "incasso", delta(c.cassa.incasso, p && p.cassa.incasso)],
           [euro(c.cassa.coperti ? c.cassa.incasso / c.cassa.coperti : null), "a coperto", ""],
           [euro(c.cassa.scontrini ? c.cassa.incasso / c.cassa.scontrini : null), "scontrino medio", ""]]; },
-      nota: function (c) { return c.cassa.sere ? c.cassa.daErp + " sere automatiche, " + (c.cassa.sere - c.cassa.daErp) + " a mano" : "Nessun incasso: collega la cassa o scrivilo a mano."; } },
+      nota: function (c) { return c.cassa.sere ? c.cassa.daErp + " sere automatiche, " + (c.cassa.sere - c.cassa.daErp) + " a mano" + offertoRiga(c.cassa.offerto) : "Nessun incasso: collega la cassa o scrivilo a mano."; } },
     { id: "prenotazioni", ic: "📅", t: "Prenotazioni", s: "persone", n: function (c, p) {
         return [[num(c.prenotazioni.totale), "prenotazioni", delta(c.prenotazioni.totale, p && p.prenotazioni.totale)],
           [num(c.prenotazioni.persone), "persone", delta(c.prenotazioni.persone, p && p.prenotazioni.persone)],
@@ -576,7 +602,8 @@
       const perSc = function (r) { return r && r.cassa.scontrini ? r.cassa.incasso / r.cassa.scontrini : null; };
       const erp = s.erp || {};
       corpo.innerHTML = kpiRiga([
-        ["Incasso", euro(c.cassa.incasso), delta(c.cassa.incasso, p && p.cassa.incasso), c.cassa.sere + " sere registrate"],
+        ["Incasso", euro(c.cassa.incasso), delta(c.cassa.incasso, p && p.cassa.incasso), c.cassa.sere + " sere registrate" + offertoRiga(c.cassa.offerto)],
+        ["Dai clienti", euro(daClienti(c.cassa)), delta(daClienti(c.cassa), p && daClienti(p.cassa)), "incasso senza l'offerto dal titolare"],
         ["Media per sera", euro(c.cassa.sere ? c.cassa.incasso / c.cassa.sere : null), p && p.cassa.sere ? delta(c.cassa.incasso / (c.cassa.sere || 1), p.cassa.incasso / p.cassa.sere) : ""],
         ["Coperti", num(c.cassa.coperti), delta(c.cassa.coperti, p && p.cassa.coperti)],
         ["€ a coperto", euro(perCop(c)), p ? delta(perCop(c), perCop(p)) : ""],
@@ -1097,23 +1124,25 @@
       const conCoperti = sere.filter(function (x) { return x.coperti; }), coperti = somma(conCoperti, "coperti");
       return { chiave: k,
         testa: [nomeMese(k) + ' <span class="dim">· ' + (sere.length ? sere.length + (sere.length === 1 ? " sera" : " sere") : "nessuna sera") + "</span>",
-          euro(somma(sere, "incasso")), num(somma(sere, "coperti")), num(somma(sere, "scontrini")),
+          euro(somma(sere, "incasso")) + offertoRiga(somma(sere, "offerto"), true),
+          euro(sere.length ? somma(sere, "incasso") - (somma(sere, "offerto") || 0) : null), num(somma(sere, "coperti")), num(somma(sere, "scontrini")),
           euro(coperti ? somma(conCoperti, "incasso") / coperti : null), "", ""],
         righe: mesi[k].slice().reverse().map(function (x) {
-          return { attr: ' data-sera="' + x.g + '"', c: [dataLunga(x.g), euro(x.incasso), num(x.coperti), num(x.scontrini),
+          return { attr: ' data-sera="' + x.g + '"', c: [dataLunga(x.g), euro(x.incasso) + offertoRiga(x.offerto, true),
+            euro(x.incasso == null ? null : x.incasso - (x.offerto || 0)), num(x.coperti), num(x.scontrini),
             euro(x.incasso != null && x.coperti ? x.incasso / x.coperti : null),
             x.incasso == null ? "" : x.cassaFonte === "manuale" ? '<span class="pill oro">a mano</span>' : '<span class="pill ok">automatico</span>',
             x.g <= D.oggiRoma() ? '<button class="btn vuoto piccolo" data-modifica="' + x.g + '">' + (x.incasso == null ? "＋ scrivi" : "✎") + "</button>" : ""] };
         }) };
     });
-    $("#tab-cassa").innerHTML = tabellaGruppi([["Sera"], ["Incasso", 1], ["Coperti", 1], ["Scontrini", 1], ["€ a coperto", 1], ["Da"], [""]],
+    $("#tab-cassa").innerHTML = tabellaGruppi([["Sera"], ["Incasso", 1], ["Dai clienti", 1], ["Coperti", 1], ["Scontrini", 1], ["€ a coperto", 1], ["Da"], [""]],
       gruppi, APERTI_MESI, { scorri: true });
     tendine($("#tab-cassa"), APERTI_MESI);
     $$("[data-modifica]").forEach(function (b) {
       b.addEventListener("click", function () {
         const sera = b.dataset.modifica, x = STATO.cur.giorni.find(function (y) { return y.g === sera; });
         const tr = b.closest("tr");
-        tr.innerHTML = "<td>" + dataLunga(sera) + '</td><td colspan="6"><form class="modulo" data-salva="' + sera + '">' +
+        tr.innerHTML = "<td>" + dataLunga(sera) + '</td><td colspan="7"><form class="modulo" data-salva="' + sera + '">' +
           '<label>Incasso €<input name="incasso" type="number" step="0.01" min="0" value="' + (x.incasso == null ? "" : x.incasso) + '" style="width:120px"></label>' +
           '<label>Coperti<input name="coperti" type="number" min="0" value="' + (x.coperti == null ? "" : x.coperti) + '" style="width:90px"></label>' +
           '<label>Scontrini<input name="scontrini" type="number" min="0" value="' + (x.scontrini == null ? "" : x.scontrini) + '" style="width:90px"></label>' +
@@ -1176,7 +1205,8 @@
       const tot = function (r, k) { return r.giorni.reduce(function (s, x) { return s + (Number(x[k]) || 0); }, 0); };
       const voci = [
         ["Prenotazioni", a.prenotazioni.totale, b.prenotazioni.totale], ["Persone prenotate", a.prenotazioni.persone, b.prenotazioni.persone],
-        ["Incasso", a.cassa.incasso, b.cassa.incasso, true], ["Coperti (cassa)", a.cassa.coperti, b.cassa.coperti],
+        ["Incasso", a.cassa.incasso, b.cassa.incasso, true], ["Incasso dai clienti (senza l'offerto)", daClienti(a.cassa), daClienti(b.cassa), true],
+        ["Coperti (cassa)", a.cassa.coperti, b.cassa.coperti],
         ["Clienti venuti", ca.attivi, cb.attivi], ["Clienti nuovi", ca.nuovi, cb.nuovi], ["Clienti tornati", ca.tornati, cb.tornati],
         ["Nuovi nel Club", a.club.nuovi, b.club.nuovi], ["Asporto", a.asporto.euro, b.asporto.euro, true],
         ["Persone portate dagli agenti", tot(a, "prPersone"), tot(b, "prPersone")], ["Visite al sito", a.sito.visite, b.sito.visite],
@@ -1249,13 +1279,14 @@
   /* ================= esporta (Excel) ================= */
   $("#b-esporta").addEventListener("click", function () {
     if (!STATO.cur) return;
-    const col = [["g", "Sera"], ["incasso", "Incasso €"], ["coperti", "Coperti cassa"], ["scontrini", "Scontrini"], ["pren", "Prenotazioni"],
+    const col = [["g", "Sera"], ["incasso", "Incasso €"], ["offerto", "Di cui offerto €"], ["clienti", "Incasso dai clienti €"], ["coperti", "Coperti cassa"], ["scontrini", "Scontrini"], ["pren", "Prenotazioni"],
       ["persone", "Persone prenotate"], ["annullate", "Annullate"], ["noshow", "Non presentati"], ["asp", "Ordini asporto"], ["aspEuro", "Asporto €"],
       ["ordini", "Ordini al tavolo"], ["ordiniEuro", "Ordini tavolo €"], ["club", "Nuovi Club"], ["premiUsati", "Premi Club usati"],
       ["giocate", "Giocate agenti"], ["tavoli", "Tavoli agenti"], ["prPersone", "Persone agenti"], ["prEuro", "Provvigioni €"],
       ["fortuna", "Giocate Fortuna"], ["visite", "Visite sito"], ["waInviati", "WhatsApp inviati"], ["waRicevuti", "WhatsApp ricevuti"]];
     const cella = function (v) { if (v == null) return ""; if (typeof v === "number") return String(v).replace(".", ","); return '"' + String(v).replace(/"/g, '""') + '"'; };
-    const righe = [col.map(function (c) { return c[1]; }).join(";")].concat(STATO.cur.giorni.map(function (x) {
+    const righe = [col.map(function (c) { return c[1]; }).join(";")].concat(STATO.cur.giorni.map(function (y) {
+      const x = Object.assign({ clienti: y.incasso == null ? null : y.incasso - (y.offerto || 0) }, y);
       return col.map(function (c) { return cella(c[0] === "g" ? x.g : (x[c[0]] == null ? null : Number(x[c[0]]))); }).join(";");
     }));
     const blob = new Blob(["﻿" + righe.join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -1274,6 +1305,9 @@
     catch (e) { if (e.codice === "pin") { esci(); return; } problema(e); return; }
     $("#confronto").value = STATO.modoCmp;
     riempiPeriodiSalvati();
+    const mano = leggi("vdc_desk_mano", null);
+    if ((STATO.preset === "giorno" || STATO.preset === "scelto") && Array.isArray(mano) && mano[0] && mano[1]) { impostaPeriodo(mano[0], mano[1], STATO.preset); return; }
+    if (STATO.preset === "giorno" || STATO.preset === "scelto") STATO.preset = "30";
     const p = periodoDa(STATO.preset || "30");
     impostaPeriodo(p[0], p[1], STATO.preset || "30");
   }

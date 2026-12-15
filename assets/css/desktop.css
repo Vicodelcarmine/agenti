@@ -187,3 +187,12 @@ table.tab { width: 100%; border-collapse: collapse; font-size: .88rem; }
   52% { transform: translateY(-2px); }
 }
 @media (prefers-reduced-motion: reduce) { .btn.salta { animation: none; } }
+
+/* ---------- l'offerto dal titolare: dentro l'incasso, ma in evidenza (giallo, come nel gestionale) ---------- */
+.offerto { display: block; color: #ffd84a; font-size: .8rem; font-weight: 600; }
+.tab .offerto { font-size: .74rem; white-space: nowrap; }
+
+/* ---------- periodo scelto a mano: un giorno (con le frecce) oppure dal… al… ---------- */
+.periodi button.mano { border-color: var(--line); }
+.a-mano { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--gold); border-radius: 12px; }
+.a-mano label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .85rem; }

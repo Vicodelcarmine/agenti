@@ -44,9 +44,19 @@
       <button data-p="mese">Questo mese</button>
       <button data-p="mesePrec">Mese scorso</button>
       <button data-p="anno">Quest'anno</button>
+      <button data-p="giorno" class="mano" title="Scegli tu un giorno">📅 Un giorno</button>
+      <button data-p="scelto" class="mano" title="Scegli tu da che giorno a che giorno">📅 Dal… al…</button>
     </nav>
     <div class="date">
-      <input type="date" id="dal" aria-label="Dal"><span>→</span><input type="date" id="al" aria-label="Al">
+      <span class="a-mano" id="mano-giorno" hidden>
+        <button class="btn vuoto piccolo" id="g-prima" type="button" title="Il giorno prima">◀</button>
+        <input type="date" id="giorno" aria-label="Giorno">
+        <button class="btn vuoto piccolo" id="g-dopo" type="button" title="Il giorno dopo">▶</button>
+      </span>
+      <span class="a-mano" id="mano-periodo" hidden>
+        <label>dal <input type="date" id="dal" aria-label="Dal"></label>
+        <label>al <input type="date" id="al" aria-label="Al"></label>
+      </span>
       <select id="periodi-salvati" aria-label="Periodi salvati"><option value="">Periodi salvati…</option></select>
       <select id="confronto" aria-label="Con cosa confrontare le percentuali">
         <option value="prec">% sul periodo prima</option>
