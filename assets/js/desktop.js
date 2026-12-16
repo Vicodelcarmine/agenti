@@ -158,12 +158,21 @@
       label: "Media del mese", data: cur.map(function (x) { return media(x.g); }), type: "line",
       borderColor: BASILICO, borderWidth: 2, pointRadius: 0, stepped: "middle", spanGaps: true, order: 1,
     }];
-    // nell'incasso la parte offerta dal titolare è la cima gialla della barra: sta DENTRO la barra (da
-    // incasso − offerto a incasso), non si aggiunge sopra. Compare solo se nel periodo c'è un offerto.
-    if (chiave === "incasso" && cur.some(function (x) { return x.offerto > 0; })) {
-      ds[0].grouped = false;
-      ds.push({ label: "Di cui offerto", type: "bar", grouped: false, backgroundColor: GIALLO, borderRadius: 3, borderSkipped: false, order: 2.5,
-        data: cur.map(function (x) { return x.offerto > 0 ? [x.incasso - x.offerto, x.incasso] : null; }) });
+    // nell'incasso le parti da vedere colorano la cima della barra, una sotto l'altra: offerto (giallo), TheFork Pay
+    // (verde), delivery (azzurro). Stanno DENTRO la barra, non si aggiungono sopra. Ognuna compare solo se c'è.
+    if (chiave === "incasso") {
+      const sopra = cur.map(function () { return 0; });   // quanto è già colorato, dall'alto, per ogni sera
+      [["offerto", "Di cui offerto", GIALLO], ["thefork", "Di cui TheFork Pay", "#8fd6a8"], ["delivery", "Di cui delivery", "#8cc8f0"]].forEach(function (v) {
+        if (!cur.some(function (x) { return x[v[0]] > 0; })) return;
+        ds[0].grouped = false;
+        ds.push({ label: v[1], parte: v[0], type: "bar", grouped: false, backgroundColor: v[2], borderRadius: 3, borderSkipped: false, order: 2.5,
+          data: cur.map(function (x, n) {
+            if (!(x[v[0]] > 0)) return null;
+            const cima = Math.max(0, x.incasso - sopra[n]), base = Math.max(0, cima - x[v[0]]);
+            sopra[n] += x[v[0]];
+            return [base, cima];
+          }) });
+      });
     }
     disegna(id, canvas, {
       type: "bar", data: { labels: cur.map(function (x) { return dataBreve(x.g); }), datasets: ds },
@@ -175,7 +184,9 @@
             const g = cur[c.dataIndex].g;
             if (c.datasetIndex === 1) return "Settimana prima (" + dataBreve(piu(g, -7)) + "): " + fmt(c.parsed.y);
             if (c.datasetIndex === 2) return "Media di " + nomeMese(g.slice(0, 7)).toLowerCase() + ": " + fmt(c.parsed.y);
-            if (c.datasetIndex === 3) return "Di cui offerto dal titolare: " + fmt(cur[c.dataIndex].offerto) + " · dai clienti: " + fmt(cur[c.dataIndex].incasso - cur[c.dataIndex].offerto);
+            const x = cur[c.dataIndex], parte = c.dataset.parte;
+            if (parte === "offerto") return "Di cui offerto dal titolare: " + fmt(x.offerto) + " · dai clienti: " + fmt(x.incasso - x.offerto);
+            if (parte) return c.dataset.label + ": " + fmt(x[parte]);
             return c.dataset.label + ": " + fmt(c.parsed.y);
           } } } },
         scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 16 } },
