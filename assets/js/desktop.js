@@ -115,7 +115,7 @@
     Chart.defaults.borderColor = "rgba(230,178,74,.10)";
     Chart.defaults.plugins.legend.labels.boxWidth = 12;
   }
-  const ORO = "#e6b24a", ORO_T = "rgba(230,178,74,.55)", GRIGIO = "#8d7a68", BASILICO = "#86b64a", FIAMMA = "#c8102e", CREMA = "#f7efe2";
+  const ORO = "#e6b24a", ORO_T = "rgba(230,178,74,.55)", GRIGIO = "#8d7a68", BASILICO = "#86b64a", FIAMMA = "#c8102e", CREMA = "#f7efe2", GIALLO = "#ffd84a";
   const PALETTE = [ORO, BASILICO, "#d97a4a", "#7fb2c9", "#c98fd1", FIAMMA, "#e8d28a", "#6f9e7f", "#b9886a", "#9aa0c9"];
   function disegna(id, canvas, config) {
     if (grafici[id]) { grafici[id].destroy(); delete grafici[id]; }
@@ -158,6 +158,13 @@
       label: "Media del mese", data: cur.map(function (x) { return media(x.g); }), type: "line",
       borderColor: BASILICO, borderWidth: 2, pointRadius: 0, stepped: "middle", spanGaps: true, order: 1,
     }];
+    // nell'incasso la parte offerta dal titolare è la cima gialla della barra: sta DENTRO la barra (da
+    // incasso − offerto a incasso), non si aggiunge sopra. Compare solo se nel periodo c'è un offerto.
+    if (chiave === "incasso" && cur.some(function (x) { return x.offerto > 0; })) {
+      ds[0].grouped = false;
+      ds.push({ label: "Di cui offerto", type: "bar", grouped: false, backgroundColor: GIALLO, borderRadius: 3, borderSkipped: false, order: 2.5,
+        data: cur.map(function (x) { return x.offerto > 0 ? [x.incasso - x.offerto, x.incasso] : null; }) });
+    }
     disegna(id, canvas, {
       type: "bar", data: { labels: cur.map(function (x) { return dataBreve(x.g); }), datasets: ds },
       options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
@@ -168,6 +175,7 @@
             const g = cur[c.dataIndex].g;
             if (c.datasetIndex === 1) return "Settimana prima (" + dataBreve(piu(g, -7)) + "): " + fmt(c.parsed.y);
             if (c.datasetIndex === 2) return "Media di " + nomeMese(g.slice(0, 7)).toLowerCase() + ": " + fmt(c.parsed.y);
+            if (c.datasetIndex === 3) return "Di cui offerto dal titolare: " + fmt(cur[c.dataIndex].offerto) + " · dai clienti: " + fmt(cur[c.dataIndex].incasso - cur[c.dataIndex].offerto);
             return c.dataset.label + ": " + fmt(c.parsed.y);
           } } } },
         scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 16 } },
@@ -587,9 +595,37 @@
   }
   const canvas = function (id, classe) { return '<div class="grafico ' + (classe || "") + '"><canvas id="' + id + '"></canvas></div>'; };
 
-  // il riquadro del collegamento automatico della cassa (la chiave): nascosto il 26/10/2026, riacceso il
-  // 10/12/2026 su richiesta del titolare (la cassa nuova manda l'incasso dal magazzino, serve la chiave)
-  const MOSTRA_COLLEGAMENTO = true;
+  // il collegamento automatico della cassa (la chiave): dal 16/12/2026 non è più un riquadro ma un tasto accanto
+  // al titolo del grafico, che apre una finestra. Se la cassa non è collegata il tasto si accende e lo dice.
+  function tastoCollegamento() {
+    const si = !!((STATO.salute && STATO.salute.erp) || {}).collegato;
+    return '<button class="btn ' + (si ? "vuoto" : "oro") + ' piccolo" id="b-collegamento" type="button" title="Collegamento automatico della cassa">' +
+      (si ? "🔌 Cassa collegata" : "🔌 Cassa non collegata") + "</button>";
+  }
+  function finestraCollegamento() {
+    const erp = (STATO.salute && STATO.salute.erp) || {};
+    apriFinestra("<h2>🔌 Collegamento automatico (cassa)</h2>" +
+      '<p style="margin-top:10px">' + (erp.collegato ? '<span class="pill ok">collegato</span> chiave creata il ' + quando(erp.creata) : '<span class="pill no">non collegato</span>') + "</p>" +
+      '<p class="dim" style="margin-top:8px">Ultimo invio: ' + quando(erp.ultimoInvio) + (erp.ultimoEsito ? " · " + esc(erp.ultimoEsito) : "") + "</p>" +
+      '<p class="dim" style="margin-top:8px">L\'incasso della sera arriva da solo dalla cassa nuova, con una chiave. La chiave si incolla nel magazzino: Home → Cassa nuova → <b>Incasso al cruscotto</b>.</p>' +
+      '<p style="margin-top:12px"><button class="btn ' + (erp.collegato ? "vuoto" : "oro") + '" id="b-chiave">' + (erp.collegato ? "Crea una chiave nuova" : "Crea la chiave del collegamento") + "</button></p>");
+    $("#b-chiave").addEventListener("click", nuovaChiave);
+  }
+  async function nuovaChiave() {
+    const erp = (STATO.salute && STATO.salute.erp) || {};
+    if (erp.collegato && !confirm("Creo una chiave nuova? Quella vecchia smette subito di funzionare: andrà incollata di nuovo nel magazzino, pagina «Incasso al cruscotto».")) return;
+    try {
+      const r = await D.erpChiave(PIN);
+      apriFinestra("<h2>🔑 Chiave del collegamento</h2><p class=\"muted\" style=\"margin-top:6px\">Copiala adesso e incollala nel magazzino, pagina <b>Incasso al cruscotto</b>: <b>non si vedrà più</b>. Non mandarla per messaggio e non metterla nel codice.</p>" +
+        '<div class="chiave" id="la-chiave">' + esc(r.chiave) + '</div><button class="btn oro" id="b-copia">Copia</button> <span class="dim" id="copiata"></span>');
+      $("#b-copia").addEventListener("click", function () {
+        navigator.clipboard.writeText(r.chiave).then(function () { $("#copiata").textContent = "Copiata ✓"; }, function () { $("#copiata").textContent = "Selezionala e copia a mano"; });
+      });
+      STATO.salute = await D.salute(PIN);
+      const b = $("#b-collegamento");
+      if (b) { b.outerHTML = tastoCollegamento(); $("#b-collegamento").addEventListener("click", finestraCollegamento); }
+    } catch (e) { problema(e); }
+  }
   // le tendine aperte (categorie degli articoli, mesi delle sere): restano aperte finché non si chiude la pagina
   const APERTE_CAT = new Set(), APERTI_MESI = new Set();
   let modificaCategorie = false;
@@ -597,10 +633,9 @@
   const DETTAGLI = {
     /* ---------- incassi ---------- */
     incassi: function (corpo) {
-      const c = STATO.cur, p = STATO.cmp, s = STATO.salute;
+      const c = STATO.cur, p = STATO.cmp;
       const perCop = function (r) { return r && r.cassa.coperti ? r.cassa.incasso / r.cassa.coperti : null; };
       const perSc = function (r) { return r && r.cassa.scontrini ? r.cassa.incasso / r.cassa.scontrini : null; };
-      const erp = s.erp || {};
       corpo.innerHTML = kpiRiga([
         ["Incasso", euro(c.cassa.incasso), delta(c.cassa.incasso, p && p.cassa.incasso), c.cassa.sere + " sere registrate" + offertoRiga(c.cassa.offerto)],
         ["Dai clienti", euro(daClienti(c.cassa)), delta(daClienti(c.cassa), p && daClienti(p.cassa)), "incasso senza l'offerto dal titolare"],
@@ -610,30 +645,13 @@
         ["Scontrino medio", euro(perSc(c)), p ? delta(perSc(c), perSc(p)) : ""],
         ["Persone dal sistema", pct(c.prenotazioni.persone + g(c, "prPersone"), c.cassa.coperti), "", "prenotate + portate dagli agenti, sui coperti"],
       ]) +
-      '<div class="griglia">' + card(MOSTRA_COLLEGAMENTO ? "c8" : "c12", "Incasso sera per sera", canvas("d-inc", "alto")) +
-      (MOSTRA_COLLEGAMENTO ? card("c4", "🔌 Collegamento automatico (cassa)",
-        '<p>' + (erp.collegato ? '<span class="pill ok">collegato</span> chiave creata il ' + quando(erp.creata) : '<span class="pill no">non collegato</span>') + "</p>" +
-        '<p class="dim" style="margin-top:8px">Ultimo invio: ' + quando(erp.ultimoInvio) + (erp.ultimoEsito ? " · " + esc(erp.ultimoEsito) : "") + "</p>" +
-        '<p class="dim" style="margin-top:8px">L\'incasso della sera arriva da solo dalla cassa nuova, con una chiave. La chiave si incolla nel magazzino: Home → Cassa nuova → <b>Incasso al cruscotto</b>.</p>' +
-        '<p style="margin-top:12px"><button class="btn ' + (erp.collegato ? "vuoto" : "oro") + '" id="b-chiave">' + (erp.collegato ? "Crea una chiave nuova" : "Crea la chiave del collegamento") + "</button></p>") : "") +
-      "</div>" +
+      '<div class="griglia">' + card("c12", "", '<div class="card-testa"><h3>Incasso sera per sera</h3>' + tastoCollegamento() + "</div>" + canvas("d-inc", "alto")) + "</div>" +
       '<div id="cassa-articoli"></div>' +
       card("c12", "Sera per sera · scrivi o correggi a mano", '<p class="dim aiuto-tendine">Tocca un mese per vedere le sue sere.</p><div id="tab-cassa"></div>');
       serieConfronto("d-inc", $("#d-inc"), "incasso", { euro: true });
       disegnaTabCassa();
       disegnaArticoliCassa();
-      if (MOSTRA_COLLEGAMENTO) $("#b-chiave").addEventListener("click", async function () {
-        if (erp.collegato && !confirm("Creo una chiave nuova? Quella vecchia smette subito di funzionare: andrà incollata di nuovo nel magazzino, pagina «Incasso al cruscotto».")) return;
-        try {
-          const r = await D.erpChiave(PIN);
-          apriFinestra("<h2>🔑 Chiave del collegamento</h2><p class=\"muted\" style=\"margin-top:6px\">Copiala adesso e incollala nel magazzino, pagina <b>Incasso al cruscotto</b>: <b>non si vedrà più</b>. Non mandarla per messaggio e non metterla nel codice.</p>" +
-            '<div class="chiave" id="la-chiave">' + esc(r.chiave) + '</div><button class="btn oro" id="b-copia">Copia</button> <span class="dim" id="copiata"></span>');
-          $("#b-copia").addEventListener("click", function () {
-            navigator.clipboard.writeText(r.chiave).then(function () { $("#copiata").textContent = "Copiata ✓"; }, function () { $("#copiata").textContent = "Selezionala e copia a mano"; });
-          });
-          STATO.salute = await D.salute(PIN);
-        } catch (e) { problema(e); }
-      });
+      $("#b-collegamento").addEventListener("click", finestraCollegamento);
     },
 
     /* ---------- prenotazioni ---------- */
