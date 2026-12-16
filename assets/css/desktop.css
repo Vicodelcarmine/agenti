@@ -188,9 +188,12 @@ table.tab { width: 100%; border-collapse: collapse; font-size: .88rem; }
 }
 @media (prefers-reduced-motion: reduce) { .btn.salta { animation: none; } }
 
-/* ---------- l'offerto dal titolare: dentro l'incasso, ma in evidenza (giallo, come nel gestionale) ---------- */
-.offerto { display: block; color: #ffd84a; font-size: .8rem; font-weight: 600; }
-.tab .offerto { font-size: .74rem; white-space: nowrap; }
+/* ---------- le parti dell'incasso in evidenza: offerto dal titolare (giallo, come nel gestionale), TheFork Pay, delivery ---------- */
+.dicui { display: block; font-size: .8rem; font-weight: 600; }
+.kpi .k span.offerto, span.offerto { color: #ffd84a; }
+.kpi .k span.thefork, span.thefork { color: #8fd6a8; }
+.kpi .k span.delivery, span.delivery { color: #8cc8f0; }
+.tab .dicui { font-size: .74rem; white-space: nowrap; }
 
 /* ---------- periodo scelto a mano: un giorno (con le frecce) oppure dal… al… ---------- */
 .periodi button.mano { border-color: var(--line); }

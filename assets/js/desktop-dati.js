@@ -35,28 +35,33 @@
     return d;
   }
 
-  // Mette l'offerto dal titolare dentro il riepilogo: x.offerto per ogni sera e cassa.offerto per il periodo.
-  // L'offerto è GIÀ dentro l'incasso (non si somma): serve solo a vederlo. Mai più alto dell'incasso della sera.
-  function conOfferto(r, sere) {
+  // Mette dentro il riepilogo le parti dell'incasso da far vedere: offerto dal titolare, TheFork Pay e delivery
+  // (x.offerto, x.thefork, x.delivery per ogni sera, e gli stessi nomi in cassa per il periodo). Sono GIÀ dentro
+  // l'incasso (non si sommano), e non superano mai l'incasso della sera.
+  function conParti(r, parti) {
     if (!r || !r.giorni) return r;
-    let tot = 0;
-    r.giorni.forEach(function (x) {
-      const o = x.incasso == null ? 0 : Math.max(0, Math.min(Number(sere && sere[x.g]) || 0, Number(x.incasso) || 0));
-      x.offerto = x.incasso == null ? null : o;
-      tot += o;
+    const p = parti || {};
+    [["offerto", p.sere], ["thefork", p.thefork], ["delivery", p.delivery]].forEach(function (v) {
+      const nome = v[0], sere = v[1] || {};
+      let tot = 0;
+      r.giorni.forEach(function (x) {
+        const o = x.incasso == null ? 0 : Math.max(0, Math.min(Number(sere[x.g]) || 0, Number(x.incasso) || 0));
+        x[nome] = x.incasso == null ? null : o;
+        tot += o;
+      });
+      if (r.cassa) r.cassa[nome] = Math.round(tot * 100) / 100;
     });
-    if (r.cassa) r.cassa.offerto = Math.round(tot * 100) / 100;
     return r;
   }
 
   const vero = {
     entra: function (pin) { return rpc("pr_entra", { p_pin: pin }); },
     novita: function (pin) { return rpc("pren_novita", { p_pin: pin }); },
-    // l'offerto dal titolare arriva a parte (50-dashboard-offerto.sql): se la funzione non c'è ancora vale zero
+    // offerto, TheFork Pay e delivery arrivano a parte (50 e 51 in supabase/): se la funzione non c'è ancora valgono zero
     riepilogo: function (pin, dal, al) {
       const corpo = { p_pin: pin, p_dal: dal, p_al: al };
       return Promise.all([rpc("dash_riepilogo", corpo), rpc("dash_cassa_offerto", corpo).catch(function () { return null; })])
-        .then(function (v) { return conOfferto(v[0], v[1] && v[1].sere); });
+        .then(function (v) { return conParti(v[0], v[1]); });
     },
     clienti: function (pin, dal, al) { return rpc("dash_clienti", { p_pin: pin, p_dal: dal, p_al: al }); },
     cerca: function (pin, q) { return rpc("dash_cerca", { p_pin: pin, p_cerca: q }); },
@@ -237,9 +242,12 @@
         controlla(pin);
         const r = riepilogoDemo(dal, al);
         r.giorni.forEach(function (x) { if (cassaDemo[x.g]) Object.assign(x, cassaDemo[x.g]); });
-        const off = {};
-        r.giorni.forEach(function (x) { const c = caso("off" + x.g); if (x.incasso != null && c() < 0.15) off[x.g] = 20 + Math.round(c() * 70); });
-        conOfferto(r, off);
+        const finte = function (nome, quanto) {
+          const out = {};
+          r.giorni.forEach(function (x) { const c = caso(nome + x.g); if (x.incasso != null && c() < quanto) out[x.g] = 20 + Math.round(c() * 70); });
+          return out;
+        };
+        conParti(r, { sere: finte("off", 0.15), thefork: finte("tfp", 0.2), delivery: finte("del", 0.25) });
         return r;
       });
     },

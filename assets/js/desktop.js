@@ -375,10 +375,13 @@
       (info ? '<div class="avviso info">' + info + "</div>" : "");
   }
 
-  /* ================= l'offerto dal titolare ================= */
-  // È GIÀ dentro l'incasso (lo paga lui, in contanti): non si somma mai, si fa solo vedere, in giallo.
-  function offertoRiga(o, corto) {
-    return o > 0 ? '<span class="offerto">🤝 di cui offerto' + (corto ? "" : " dal titolare") + ": " + euro(o) + "</span>" : "";
+  /* ================= le parti dell'incasso da vedere: offerto, TheFork Pay, delivery ================= */
+  // Sono GIÀ dentro l'incasso: non si sommano mai, si fanno solo vedere. L'offerto in giallo (lo paga il titolare),
+  // TheFork Pay in verde e il delivery in azzurro (li versano TheFork e la piattaforma: non passano dal cassetto).
+  function diCui(x, corto) {
+    const riga = function (classe, testo, v) { return v > 0 ? '<span class="dicui ' + classe + '">' + testo + ": " + euro(v) + "</span>" : ""; };
+    return riga("offerto", "🤝 di cui offerto" + (corto ? "" : " dal titolare"), x.offerto) +
+      riga("thefork", "🍴 di cui TheFork Pay", x.thefork) + riga("delivery", "🛵 di cui delivery", x.delivery);
   }
   // quanto è entrato dai clienti: incasso meno offerto
   function daClienti(cassa) { return cassa && cassa.incasso != null ? cassa.incasso - (cassa.offerto || 0) : null; }
@@ -389,7 +392,7 @@
     const c = STATO.cur, p = STATO.cmp, cl = STATO.cli, cp = STATO.cliCmp;
     const perCop = function (r) { return r && r.cassa.coperti ? r.cassa.incasso / r.cassa.coperti : null; };
     const k = [
-      { l: "Incasso (cassa)", v: euro(c.cassa.incasso), d: delta(c.cassa.incasso, p && p.cassa.incasso), n: (c.cassa.sere ? c.cassa.sere + " sere registrate" : "nessuna sera registrata") + offertoRiga(c.cassa.offerto) },
+      { l: "Incasso (cassa)", v: euro(c.cassa.incasso), d: delta(c.cassa.incasso, p && p.cassa.incasso), n: (c.cassa.sere ? c.cassa.sere + " sere registrate" : "nessuna sera registrata") + diCui(c.cassa) },
       { l: "Coperti (cassa)", v: num(c.cassa.coperti), d: delta(c.cassa.coperti, p && p.cassa.coperti), n: "€ a coperto: " + euro(perCop(c)) },
       { l: "Persone prenotate", v: num(c.prenotazioni.persone), d: delta(c.prenotazioni.persone, p && p.prenotazioni.persone),
         n: num(c.prenotazioni.totale) + " prenotazioni (sito e telefono)" + (tfTot(STATO.tf) ? " · TheFork a parte: " + num(tfTot(STATO.tf).persone) : "") },
@@ -425,7 +428,7 @@
         return [[euro(c.cassa.incasso), "incasso", delta(c.cassa.incasso, p && p.cassa.incasso)],
           [euro(c.cassa.coperti ? c.cassa.incasso / c.cassa.coperti : null), "a coperto", ""],
           [euro(c.cassa.scontrini ? c.cassa.incasso / c.cassa.scontrini : null), "scontrino medio", ""]]; },
-      nota: function (c) { return c.cassa.sere ? c.cassa.daErp + " sere automatiche, " + (c.cassa.sere - c.cassa.daErp) + " a mano" + offertoRiga(c.cassa.offerto) : "Nessun incasso: collega la cassa o scrivilo a mano."; } },
+      nota: function (c) { return c.cassa.sere ? c.cassa.daErp + " sere automatiche, " + (c.cassa.sere - c.cassa.daErp) + " a mano" + diCui(c.cassa) : "Nessun incasso: collega la cassa o scrivilo a mano."; } },
     { id: "prenotazioni", ic: "📅", t: "Prenotazioni", s: "persone", n: function (c, p) {
         return [[num(c.prenotazioni.totale), "prenotazioni", delta(c.prenotazioni.totale, p && p.prenotazioni.totale)],
           [num(c.prenotazioni.persone), "persone", delta(c.prenotazioni.persone, p && p.prenotazioni.persone)],
@@ -637,14 +640,19 @@
       const perCop = function (r) { return r && r.cassa.coperti ? r.cassa.incasso / r.cassa.coperti : null; };
       const perSc = function (r) { return r && r.cassa.scontrini ? r.cassa.incasso / r.cassa.scontrini : null; };
       corpo.innerHTML = kpiRiga([
-        ["Incasso", euro(c.cassa.incasso), delta(c.cassa.incasso, p && p.cassa.incasso), c.cassa.sere + " sere registrate" + offertoRiga(c.cassa.offerto)],
+        ["Incasso", euro(c.cassa.incasso), delta(c.cassa.incasso, p && p.cassa.incasso), c.cassa.sere + " sere registrate" + diCui(c.cassa)],
         ["Dai clienti", euro(daClienti(c.cassa)), delta(daClienti(c.cassa), p && daClienti(p.cassa)), "incasso senza l'offerto dal titolare"],
+      ].concat(
+        // solo se nel periodo (o in quello prima) ce n'è: altrimenti sarebbero due riquadri a zero
+        [["TheFork Pay", "thefork"], ["Delivery", "delivery"]].filter(function (v) { return c.cassa[v[1]] > 0 || (p && p.cassa[v[1]] > 0); }).map(function (v) {
+          return [v[0], euro(c.cassa[v[1]]), delta(c.cassa[v[1]], p && p.cassa[v[1]]), pct(c.cassa[v[1]], c.cassa.incasso) + " dell'incasso, già compreso"];
+        }), [
         ["Media per sera", euro(c.cassa.sere ? c.cassa.incasso / c.cassa.sere : null), p && p.cassa.sere ? delta(c.cassa.incasso / (c.cassa.sere || 1), p.cassa.incasso / p.cassa.sere) : ""],
         ["Coperti", num(c.cassa.coperti), delta(c.cassa.coperti, p && p.cassa.coperti)],
         ["€ a coperto", euro(perCop(c)), p ? delta(perCop(c), perCop(p)) : ""],
         ["Scontrino medio", euro(perSc(c)), p ? delta(perSc(c), perSc(p)) : ""],
         ["Persone dal sistema", pct(c.prenotazioni.persone + g(c, "prPersone"), c.cassa.coperti), "", "prenotate + portate dagli agenti, sui coperti"],
-      ]) +
+      ])) +
       '<div class="griglia">' + card("c12", "", '<div class="card-testa"><h3>Incasso sera per sera</h3>' + tastoCollegamento() + "</div>" + canvas("d-inc", "alto")) + "</div>" +
       '<div id="cassa-articoli"></div>' +
       card("c12", "Sera per sera · scrivi o correggi a mano", '<p class="dim aiuto-tendine">Tocca un mese per vedere le sue sere.</p><div id="tab-cassa"></div>');
@@ -1142,11 +1150,11 @@
       const conCoperti = sere.filter(function (x) { return x.coperti; }), coperti = somma(conCoperti, "coperti");
       return { chiave: k,
         testa: [nomeMese(k) + ' <span class="dim">· ' + (sere.length ? sere.length + (sere.length === 1 ? " sera" : " sere") : "nessuna sera") + "</span>",
-          euro(somma(sere, "incasso")) + offertoRiga(somma(sere, "offerto"), true),
+          euro(somma(sere, "incasso")) + diCui({ offerto: somma(sere, "offerto"), thefork: somma(sere, "thefork"), delivery: somma(sere, "delivery") }, true),
           euro(sere.length ? somma(sere, "incasso") - (somma(sere, "offerto") || 0) : null), num(somma(sere, "coperti")), num(somma(sere, "scontrini")),
           euro(coperti ? somma(conCoperti, "incasso") / coperti : null), "", ""],
         righe: mesi[k].slice().reverse().map(function (x) {
-          return { attr: ' data-sera="' + x.g + '"', c: [dataLunga(x.g), euro(x.incasso) + offertoRiga(x.offerto, true),
+          return { attr: ' data-sera="' + x.g + '"', c: [dataLunga(x.g), euro(x.incasso) + diCui(x, true),
             euro(x.incasso == null ? null : x.incasso - (x.offerto || 0)), num(x.coperti), num(x.scontrini),
             euro(x.incasso != null && x.coperti ? x.incasso / x.coperti : null),
             x.incasso == null ? "" : x.cassaFonte === "manuale" ? '<span class="pill oro">a mano</span>' : '<span class="pill ok">automatico</span>',
@@ -1297,7 +1305,7 @@
   /* ================= esporta (Excel) ================= */
   $("#b-esporta").addEventListener("click", function () {
     if (!STATO.cur) return;
-    const col = [["g", "Sera"], ["incasso", "Incasso €"], ["offerto", "Di cui offerto €"], ["clienti", "Incasso dai clienti €"], ["coperti", "Coperti cassa"], ["scontrini", "Scontrini"], ["pren", "Prenotazioni"],
+    const col = [["g", "Sera"], ["incasso", "Incasso €"], ["offerto", "Di cui offerto €"], ["clienti", "Incasso dai clienti €"], ["thefork", "Di cui TheFork Pay €"], ["delivery", "Di cui delivery €"], ["coperti", "Coperti cassa"], ["scontrini", "Scontrini"], ["pren", "Prenotazioni"],
       ["persone", "Persone prenotate"], ["annullate", "Annullate"], ["noshow", "Non presentati"], ["asp", "Ordini asporto"], ["aspEuro", "Asporto €"],
       ["ordini", "Ordini al tavolo"], ["ordiniEuro", "Ordini tavolo €"], ["club", "Nuovi Club"], ["premiUsati", "Premi Club usati"],
       ["giocate", "Giocate agenti"], ["tavoli", "Tavoli agenti"], ["prPersone", "Persone agenti"], ["prEuro", "Provvigioni €"],
