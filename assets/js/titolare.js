@@ -1398,7 +1398,10 @@
       '<span class="persone-tondo">' + x.persone + "</span>" +
       '<div class="cresce"><b>' + (x.ora ? '<span class="ora-arrivo">' + C.esc(x.ora) + "</span> " : "") + C.esc(x.nome || "Senza nome") + "</b>" +
         (x.vip || x.vipTf ? ' <span class="pill vip">⭐ VIP</span>' : "") +
-      '<div class="dim">🍴 TheFork' + (x.arrivo === "arrivati" ? " · ✅ arrivati" : x.arrivo === "noshow" ? " · non venuti" : "") +
+      '<div class="dim">🍴 TheFork' + (x.arrivo === "arrivati" ? " · ✅ arrivati" : x.arrivo === "noshow" ? " · non venuti" + (x.noshowAuto ? " (segnato da solo a fine serata)" : "") : "") +
+        // 53-thefork-segna-arrivi.sql: il PC della cassa lo ha scritto anche su TheFork Manager, oppure TheFork ha detto no
+        (!x.annullata && ((x.arrivo === "arrivati" && x.tfSegnato === "ARRIVED") || (x.arrivo === "noshow" && x.tfSegnato === "NO_SHOW")) ? " · ✓ segnato su TheFork" : "") +
+        (!x.annullata && x.tfErrore ? " · ⚠️ NON segnato su TheFork: fallo a mano dal pannello" : "") +
         // dal pannello di TheFork: prima visita, volte che non si è presentato, tavolo, richiesta del cliente
         (x.primaVisita ? " · prima visita" : "") +
         (x.mancate > 0 ? " · ⚠️ " + x.mancate + (x.mancate === 1 ? " volta non venuto" : " volte non venuto") : "") +

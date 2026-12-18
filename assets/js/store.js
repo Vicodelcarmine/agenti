@@ -1138,7 +1138,9 @@ const Store = (function () {
           ricevuta: new Date(Date.now() - (i + 1) * 36e5).toISOString(), turno: m.turno || 1, turnoScelto: !!m.turno,
           annullata: !!m.annullata, arrivo: m.arrivo || null, personePrima: i === 1 ? 5 : null, vip: !!vipDemo["+3933300000" + (10 + i)], doppia: false,
           // come arrivano dal pannello di TheFork (52-thefork-pannello.sql): la terza è rimasta senza orario
-          ora: ["19:30", "20:00", null, "21:00", "20:15"][i], vipTf: i === 0, primaVisita: i === 1, mancate: i === 3 ? 1 : 0, nota: null, tavolo: null };
+          ora: ["19:30", "20:00", null, "21:00", "20:15"][i], vipTf: i === 0, primaVisita: i === 1, mancate: i === 3 ? 1 : 0, nota: null, tavolo: null,
+          // come se il PC della cassa l'avesse già scritto su TheFork (53-thefork-segna-arrivi.sql)
+          tfSegnato: m.arrivo === "arrivati" ? "ARRIVED" : m.arrivo === "noshow" ? "NO_SHOW" : null, tfErrore: null, noshowAuto: false };
       }).sort(function (a, b) { return a.annullata - b.annullata || (a.ora || "99").localeCompare(b.ora || "99"); });
       const prossimi = [];
       for (let j = 0; j < 14; j++) { const g = piu(oggi, j), n = quante(g); prossimi.push({ sera: g, prenotazioni: n, persone: n * 3 }); }
