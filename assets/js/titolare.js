@@ -1356,9 +1356,12 @@
       $("#pr-dopo").disabled = !d.dopo;
       $("#pr-oggi").hidden = d.sera === d.oggi;
       $("#pr-chiuso").hidden = !d.chiuso;
+      prChiuso = !!d.chiuso;
       // dal 2° turno in poi, un turno senza prenotazioni non si mostra; il 1° resta sempre, con i suoi coperti
       // le prenotazioni TheFork stanno dentro il loro turno, dopo le nostre
       prTf = tf;
+      prTfLetto = Date.now();
+      segnaPannello();
       const tfDel = function (t) { return tf && t.numero ? tf.lista.filter(function (x) { return x.turno === t.numero; }) : []; };
       const turni = d.turni.filter(function (t, i) { return i === 0 || t.lista.length > 0 || tfDel(t).length > 0; });
       $("#pr-turni").innerHTML = turni.length ? turni.map(function (t) { return disegnaTurno(t, d.coperti, tfDel(t), d.sera); }).join("")
@@ -1538,9 +1541,28 @@
       li.classList.toggle("ferma", finita);
     });
   }
+  // l'estensione sul PC della cassa (52-thefork-pannello.sql) manda orari e cancellazioni di TheFork ogni 10 minuti.
+  // Se in orario di servizio (18:00–23:00, sera di oggi, locale aperto) tace da più di mezz'ora, si avvisa:
+  // le prenotazioni restano quelle delle email, ma orari e cancellazioni possono essere vecchi.
+  let prChiuso = false, prTfLetto = 0;
+  function segnaPannello() {
+    const el = $("#pr-pannello");
+    if (!el) return;
+    const ultimo = prTf && prTf.ultimoPannello ? new Date(prTf.ultimoPannello).getTime() : 0;
+    const adesso = C.ora(new Date());
+    const tace = ultimo && !prChiuso && prTf.sera === C.sera() && adesso >= "18:00" && adesso < "23:00" && Date.now() - ultimo > MEZZORA;
+    // prima di avvisare si rilegge la sera: il dato in mano può essere solo vecchio (pagina aperta da un pezzo)
+    if (tace && Date.now() - prTfLetto > 5 * 60e3 && schedaAttiva === "prenota") { prTfLetto = Date.now(); caricaSeraPren(); return; }
+    el.hidden = !tace;
+    if (tace) {
+      el.textContent = "⚠️ TheFork: il PC della cassa non manda aggiornamenti " +
+        (C.sera(ultimo) === C.sera() ? "dalle " + C.ora(ultimo) : "dal " + C.dataBreve(C.sera(ultimo))) +
+        ". Orari e cancellazioni possono essere vecchi: guarda l'icona dell'estensione su Edge.";
+    }
+  }
   // l'ora passa anche senza ricaricare: si ricontrolla ogni 20 secondi (solo il colore, niente rete)
-  setInterval(function () { if (!document.hidden) segnaArrivi(); }, 20000);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) segnaArrivi(); });
+  setInterval(function () { if (!document.hidden) { segnaArrivi(); segnaPannello(); } }, 20000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { segnaArrivi(); segnaPannello(); } });
 
   // strisciare una riga TheFork a destra o a sinistra = chiedere se annullarla (o rimetterla)
   let tfTocco = null, tfStrisciata = 0;
