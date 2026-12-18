@@ -1136,8 +1136,10 @@ const Store = (function () {
         const id = "demo-" + s + "-" + i, m = tfDemo[id] || {};
         return { id: id, nome: n, telefono: "+3933300000" + (10 + i), persone: 2 + (i % 3), sconto: [50, 30, 50, 0, 30][i],
           ricevuta: new Date(Date.now() - (i + 1) * 36e5).toISOString(), turno: m.turno || 1, turnoScelto: !!m.turno,
-          annullata: !!m.annullata, arrivo: m.arrivo || null, personePrima: i === 1 ? 5 : null, vip: !!vipDemo["+3933300000" + (10 + i)], doppia: false };
-      }).sort(function (a, b) { return a.annullata - b.annullata; });
+          annullata: !!m.annullata, arrivo: m.arrivo || null, personePrima: i === 1 ? 5 : null, vip: !!vipDemo["+3933300000" + (10 + i)], doppia: false,
+          // come arrivano dal pannello di TheFork (52-thefork-pannello.sql): la terza è rimasta senza orario
+          ora: ["19:30", "20:00", null, "21:00", "20:15"][i], vipTf: i === 0, primaVisita: i === 1, mancate: i === 3 ? 1 : 0, nota: null, tavolo: null };
+      }).sort(function (a, b) { return a.annullata - b.annullata || (a.ora || "99").localeCompare(b.ora || "99"); });
       const prossimi = [];
       for (let j = 0; j < 14; j++) { const g = piu(oggi, j), n = quante(g); prossimi.push({ sera: g, prenotazioni: n, persone: n * 3 }); }
       return { sera: s, turni: 2, vip: Object.keys(vipDemo).filter(function (k) { return vipDemo[k]; }), ultimaEmail: new Date(Date.now() - 36e5).toISOString(), lista: lista, prossimi: prossimi };

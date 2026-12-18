@@ -1382,21 +1382,31 @@
 
   /* --- TheFork dentro i turni ---
      Arrivano dalle email di TheFork e contano nei coperti del turno come le altre. L'email non dice l'orario:
-     stanno nel 1° turno finché non si spostano (un tocco sulla riga). TheFork non avvisa degli annullamenti:
+     stanno nel 1° turno finché non si spostano (un tocco sulla riga). Se sul PC della cassa gira l'estensione
+     del pannello (52-thefork-pannello.sql) arrivano anche orario, VIP e stato, e il turno si sceglie da solo. TheFork non avvisa degli annullamenti:
      si segnano qui, strisciando la riga a destra o a sinistra, sempre con una conferma. */
   function rigaThefork(x, sera) {
     const cl = x.sconto >= 50 ? "c50" : x.sconto > 0 ? "c30" : "c0";
     const fatta = !x.annullata && (x.arrivo === "arrivati" || x.arrivo === "noshow");
-    return '<li data-tf="' + C.esc(x.id) + '" class="riga-tf' + (x.annullata ? " spenta" : "") + (fatta ? " pren-fatta" : "") + '" style="cursor:pointer">' +
+    // con l'orario (52-thefork-pannello.sql) la riga lampeggia all'ora e in ritardo come le prenotazioni nostre
+    const arrivo = x.ora && !x.annullata && !fatta ? istanteArrivo({ turno: x.ora, sera: sera }) : 0;
+    return '<li data-tf="' + C.esc(x.id) + '" class="riga-tf' + (x.annullata ? " spenta" : "") + (fatta ? " pren-fatta" : "") + '"' +
+      (arrivo ? ' data-arrivo="' + arrivo + '" data-sera="' + C.esc(sera) + '"' : "") + ' style="cursor:pointer">' +
       '<span class="persone-tondo">' + x.persone + "</span>" +
-      '<div class="cresce"><b>' + C.esc(x.nome || "Senza nome") + "</b>" + (x.vip ? ' <span class="pill vip">⭐ VIP</span>' : "") +
+      '<div class="cresce"><b>' + (x.ora ? '<span class="ora-arrivo">' + C.esc(x.ora) + "</span> " : "") + C.esc(x.nome || "Senza nome") + "</b>" +
+        (x.vip || x.vipTf ? ' <span class="pill vip">⭐ VIP</span>' : "") +
       '<div class="dim">🍴 TheFork' + (x.arrivo === "arrivati" ? " · ✅ arrivati" : x.arrivo === "noshow" ? " · non venuti" : "") +
+        // dal pannello di TheFork: prima visita, volte che non si è presentato, tavolo, richiesta del cliente
+        (x.primaVisita ? " · prima visita" : "") +
+        (x.mancate > 0 ? " · ⚠️ " + x.mancate + (x.mancate === 1 ? " volta non venuto" : " volte non venuto") : "") +
+        (x.tavolo ? " · tavolo " + C.esc(x.tavolo) : "") +
+        (x.nota ? " · 💬 " + C.esc(x.nota) : "") +
         // modifiche e cancellazioni arrivate da TheFork per email
         (x.personePrima ? " · ✏️ modificata: erano " + x.personePrima : "") +
         (x.seraPrima ? " · ✏️ spostata dal " + C.esc(C.dataBreve(x.seraPrima)) : "") +
         (x.annullata && x.annullataThefork ? " · cancellata dal cliente" : "") +
         (x.doppia ? " · ha prenotato anche dal sito: conta una volta" : "") +
-        (x.annullata || fatta || x.turnoScelto || x.sconto >= 50 ? "" : " · orario da controllare") + "</div></div>" +
+        (x.annullata || fatta || x.ora || x.turnoScelto || x.sconto >= 50 ? "" : " · orario da controllare") + "</div></div>" +
       (x.annullata ? '<span class="pill no">annullata</span>'
         : '<span class="sconto-tf ' + cl + '">' + (x.sconto > 0 ? "−" + x.sconto + "%" : "pieno") + "</span>") +
       // apre la serata su TheFork Manager con questa prenotazione in evidenza (stesso link dell'email)
@@ -1420,7 +1430,7 @@
     for (let k = 1; k <= (prTf.turni || 1); k++) if (k !== x.turno) turni.push(k);
     apriFoglio("<h2>🍴 " + C.esc(x.nome || "Senza nome") + "</h2>" +
       '<p class="small">' + persone(x.persone) + " · " + (x.sconto > 0 ? "sconto " + x.sconto + "%" : "senza sconto") +
-        " · " + (x.annullata ? "annullata" : x.turno + "° turno") + "</p>" +
+        " · " + (x.annullata ? "annullata" : (x.ora ? "ore " + C.esc(x.ora) + " · " : "") + x.turno + "° turno") + "</p>" +
       '<div class="azioni-pren">' +
       (x.annullata ? '<button class="btn oro pieno" id="tf-ripristina">↩︎ Non è annullata: rimettila</button>'
         : (x.arrivo ? '<button class="btn vuoto pieno" data-tf-arrivo="">↩︎ Togli «' + (x.arrivo === "arrivati" ? "arrivati" : "non venuti") + "»</button>"
@@ -1432,7 +1442,7 @@
       '<a class="btn vuoto pieno" target="_blank" rel="noopener" href="https://manager.thefork.com/booking/' +
         encodeURIComponent(prTf.sera) + "?reservationId=" + encodeURIComponent(x.id) + '">🍴 Apri su TheFork</a>' +
       "</div>" +
-      '<p class="dim">L\'orario vero si vede su TheFork. Qui cambia solo il conto dei coperti: su TheFork non cambia niente.</p>');
+      '<p class="dim">' + (x.ora ? "L\'orario arriva da TheFork." : "L\'orario vero si vede su TheFork.") + " Qui cambia solo il conto dei coperti: su TheFork non cambia niente.</p>");
     $$("[data-tf-turno]", $("#foglio-corpo")).forEach(function (b) {
       b.addEventListener("click", function () { tfSalva(id, Number(b.dataset.tfTurno), null, "Spostata al " + b.dataset.tfTurno + "° turno"); });
     });
